@@ -93,10 +93,38 @@ function startServer() {
     }
   });
 
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') {
+      console.log(`端口 ${PORT} 被占用，正在关闭旧实例...`);
+      // 自动杀掉占端口的进程
+      const { execSync } = require('child_process');
+      try {
+        const out = execSync(`netstat -ano | findstr :${PORT} | findstr LISTENING`, { encoding: 'utf8' });
+        const pid = out.trim().split(/\s+/).pop();
+        if (pid) {
+          execSync(`taskkill /f /pid ${pid}`, { stdio: 'ignore' });
+          console.log('旧实例已关闭，重新启动...');
+          // 重试
+          setTimeout(() => {
+            server.listen(PORT, () => {
+              console.log(`[2/3] 服务已启动: http://localhost:${PORT}`);
+              openEdge();
+            });
+          }, 1000);
+          return;
+        }
+      } catch {}
+    }
+    console.error('启动失败:', e.message);
+    process.exit(1);
+  });
+
   server.listen(PORT, () => {
     console.log(`[2/3] 服务已启动: http://localhost:${PORT}`);
+    openEdge();
+  });
 
-    // ── 3. 打开桌面窗口 ──
+  function openEdge() {
     const edges = [
       'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
       'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
@@ -115,14 +143,7 @@ function startServer() {
     } else {
       console.log(`\n  ⚠️  未找到 Edge 浏览器，请手动打开 http://localhost:${PORT}`);
     }
-  });
-
-  server.on('error', (e) => {
-    if (e.code === 'EADDRINUSE') {
-      console.error(`端口 ${PORT} 已被占用，请先关闭其他 AI 内容工厂实例`);
-    }
-    process.exit(1);
-  });
+  }
 }
 
 // 保持进程运行
