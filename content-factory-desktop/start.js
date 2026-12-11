@@ -1,0 +1,129 @@
+/**
+ * AI 内容工厂 - 一键启动
+ * 双击或 node start.js 即可运行
+ */
+const { exec, spawn } = require('child_process');
+const http = require('http');
+const https = require('https');
+const fs = require('fs');
+const path = require('path');
+const url = require('url');
+
+const PORT = 3456;
+const DIST = path.join(__dirname, 'dist');
+
+// ── 1. 构建 ──
+if (!fs.existsSync(path.join(DIST, 'index.html'))) {
+  console.log('[1/3] 构建前端资源...');
+  exec('npm run build', { cwd: __dirname }, (err) => {
+    if (err) { console.error('构建失败:', err.message); process.exit(1); }
+    startServer();
+  });
+} else {
+  startServer();
+}
+
+// ── API 代理 ──
+function proxyRequest(host, path, headers, res) {
+  const opts = {
+    hostname: host,
+    port: 443,
+    path: path,
+    method: 'GET',
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      ...headers,
+    },
+  };
+  const proxy = https.request(opts, (pres) => {
+    let body = '';
+    pres.on('data', (chunk) => body += chunk);
+    pres.on('end', () => {
+      res.writeHead(pres.statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+      res.end(body);
+    });
+  });
+  proxy.on('error', () => {
+    res.writeHead(502);
+    res.end(JSON.stringify({ error: 'proxy error' }));
+  });
+  proxy.end();
+}
+
+function startServer() {
+  // ── 2. 静态文件服务器 ──
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'application/javascript',
+    '.css': 'text/css',
+    '.png': 'image/png',
+    '.svg': 'image/svg+xml',
+    '.ico': 'image/x-icon',
+    '.json': 'application/json',
+  };
+
+  const server = http.createServer((req, res) => {
+    const reqUrl = req.url;
+
+    // ── API 代理：头条热搜 ──
+    if (reqUrl.startsWith('/api/toutiao')) {
+      const target = reqUrl.replace('/api/toutiao', '');
+      proxyRequest('www.toutiao.com', target, { 'Referer': 'https://www.toutiao.com/' }, res);
+      return;
+    }
+
+    // ── API 代理：微博热搜 ──
+    if (reqUrl.startsWith('/api/weibo')) {
+      const target = reqUrl.replace('/api/weibo', '');
+      proxyRequest('weibo.com', target, { 'Referer': 'https://weibo.com/' }, res);
+      return;
+    }
+
+    // ── 静态文件 ──
+    let fp = path.join(DIST, reqUrl.split('?')[0]);
+    if (fp.endsWith('/')) fp = path.join(fp, 'index.html');
+    try {
+      const data = fs.readFileSync(fp);
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'text/html; charset=utf-8' });
+      res.end(data);
+    } catch {
+      const data = fs.readFileSync(path.join(DIST, 'index.html'));
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(data);
+    }
+  });
+
+  server.listen(PORT, () => {
+    console.log(`[2/3] 服务已启动: http://localhost:${PORT}`);
+
+    // ── 3. 打开桌面窗口 ──
+    const edges = [
+      'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+      'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+      path.join(process.env.LOCALAPPDATA || '', 'Microsoft\\Edge\\Application\\msedge.exe'),
+    ];
+    const edge = edges.find(fs.existsSync);
+
+    if (edge) {
+      console.log('[3/3] 正在打开桌面窗口...');
+      spawn(edge, [`--app=http://localhost:${PORT}`, '--window-size=1400,900'], {
+        detached: true,
+        stdio: 'ignore',
+      }).unref();
+      console.log('\n  ✅ AI 内容工厂已启动！');
+      console.log('  关闭此窗口将停止服务\n');
+    } else {
+      console.log(`\n  ⚠️  未找到 Edge 浏览器，请手动打开 http://localhost:${PORT}`);
+    }
+  });
+
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') {
+      console.error(`端口 ${PORT} 已被占用，请先关闭其他 AI 内容工厂实例`);
+    }
+    process.exit(1);
+  });
+}
+
+// 保持进程运行
+process.stdin.resume();

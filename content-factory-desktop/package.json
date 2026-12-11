@@ -1,0 +1,49 @@
+{
+  "name": "hot-content-factory",
+  "version": "1.0.0",
+  "description": "AI内容工厂 - 热点抓取+智能创作",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "electron:dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "electron:build": "vite build && electron-builder"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "antd": "^5.12.0",
+    "@ant-design/icons": "^5.2.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-markdown": "^9.0.0",
+    "dayjs": "^1.11.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "@vitejs/plugin-react": "^3.1.0",
+    "concurrently": "^8.2.0",
+    "electron": "^25.9.0",
+    "electron-builder": "^24.13.0",
+    "typescript": "^5.1.0",
+    "vite": "^4.5.0",
+    "wait-on": "^7.2.0"
+  },
+  "main": "electron/main.js",
+  "build": {
+    "appId": "com.ai-content-factory.app",
+    "productName": "AI内容工厂",
+    "directories": { "output": "release" },
+    "win": {
+      "target": "nsis",
+      "icon": "public/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "files": ["dist/**/*", "electron/**/*", "package.json"]
+  }
+}
