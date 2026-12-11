@@ -79,10 +79,7 @@ export default function App() {
   const [scheduleTime, setScheduleTime] = useState<string>(() =>
     localStorage.getItem('cf_schedule_time') || '01:00'
   )
-  const nowDate = new Date()
-  const lastAutoDate = useRef<string>(
-    `${nowDate.getFullYear()}-${nowDate.getMonth() + 1}-${nowDate.getDate()}`
-  )
+  const lastAutoDate = useRef<string>('')
 
   // 保存定时设置
   const saveSchedule = useCallback(() => {
@@ -91,18 +88,20 @@ export default function App() {
     message.success('定时设置已保存')
   }, [scheduleEnabled, scheduleTime])
 
-  // 定时器：每分钟检查一次
+  // 定时器：每 15 秒检查一次（首次立即检查）
   useEffect(() => {
     if (!scheduleEnabled) return
-    const timer = setInterval(() => {
+
+    const checkAndRun = () => {
       const now = new Date()
       const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
       const current = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 
       // 到达设定时间，且今天还没执行过
-      if (current === scheduleTime && lastAutoDate.current !== today) {
-        lastAutoDate.current = today
-        console.log(`[⏰ 定时任务] ${scheduleTime} 已触发，准备自动写稿...`)
+      if (current !== scheduleTime || lastAutoDate.current === today) return
+
+      lastAutoDate.current = today
+      console.log(`[⏰ 定时任务] ${scheduleTime} 已触发，准备自动写稿...`)
         // 先刷新热点，等热点加载完再生成
         setLoadingTopics(true)
         fetchAllHot(15).then(data => {
@@ -134,7 +133,9 @@ export default function App() {
           setGenerating(false)
         })
       }
-    }, 60_000) // 每分钟检查一次
+    // 立即检查一次，然后每 15 秒检查
+    checkAndRun()
+    const timer = setInterval(checkAndRun, 15_000)
     return () => clearInterval(timer)
   }, [scheduleEnabled, scheduleTime, style, model, apiKey])
 
