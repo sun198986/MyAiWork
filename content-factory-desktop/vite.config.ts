@@ -28,6 +28,16 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api\/weibo/, ''),
         headers: { 'Referer': 'https://weibo.com/' },
       },
+      '/api/xhs': {
+        target: 'https://v3.alapi.cn',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/xhs/, '/api/tophub'),
+      },
+      '/api/llm': {
+        target: 'http://127.0.0.1:3425',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/llm/, '/v1'),
+      },
     },
   },
 })

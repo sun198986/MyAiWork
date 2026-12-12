@@ -4,6 +4,7 @@ export interface HotTopic {
   hotValue: number
   url: string
   source: string
+  platform?: '头条' | '微博' | '小红书'
 }
 
 /** 文章 */

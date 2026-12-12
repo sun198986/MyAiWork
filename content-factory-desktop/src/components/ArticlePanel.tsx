@@ -25,9 +25,9 @@ export function ArticlePanel({ selectedTopic, article, generating, onGenerate, o
           <div>
             <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: '#333' }}>欢迎使用 AI 内容工厂</div>
             <div style={{ color: '#999', fontSize: 13, lineHeight: 1.8 }}>
-              1. 在左侧设置 API Key<br />
-              2. 点击「刷新」获取实时热点<br />
-              3. 选中一个话题开始创作
+              1. 顶部切换平台，选择热点话题<br />
+              2. 右上角 ⚙ 设置模型与 Token<br />
+              3. 选中话题，点击「生成文章」
             </div>
           </div>
         }
@@ -39,7 +39,7 @@ export function ArticlePanel({ selectedTopic, article, generating, onGenerate, o
   // 正在生成
   if (generating) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: 20 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 420, gap: 20 }}>
         <Spin size="large" />
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 16, fontWeight: 600, color: '#333', marginBottom: 8 }}>🤖 AI 正在创作中...</div>
@@ -54,7 +54,7 @@ export function ArticlePanel({ selectedTopic, article, generating, onGenerate, o
   // 有已选话题但没有文章
   if (!article) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: 16 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 420, gap: 16 }}>
         <div style={{
           background: '#fff', padding: 24, borderRadius: 12, border: '1px solid #f0f0f0',
           maxWidth: 480, textAlign: 'center',

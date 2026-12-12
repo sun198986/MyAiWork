@@ -112,6 +112,32 @@ function startServer() {
       return;
     }
 
+    // ── API 代理：小红书热榜（ALAPI 今日热榜）──
+    if (reqUrl.startsWith('/api/xhs')) {
+      const query = reqUrl.includes('?') ? reqUrl.slice(reqUrl.indexOf('?')) : '';
+      const opts = {
+        hostname: 'v3.alapi.cn',
+        port: 443,
+        path: '/api/tophub' + query,
+        method: 'GET',
+        headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' },
+      };
+      const proxy = https.request(opts, (pres) => {
+        let body = '';
+        pres.on('data', (c) => body += c);
+        pres.on('end', () => {
+          res.writeHead(pres.statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(body);
+        });
+      });
+      proxy.on('error', (e) => {
+        res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ code: 502, message: '小红书接口代理失败: ' + e.code }));
+      });
+      proxy.end();
+      return;
+    }
+
     // ── 静态文件 ──
     let fp = path.join(DIST, reqUrl.split('?')[0]);
     if (fp.endsWith('/')) fp = path.join(fp, 'index.html');

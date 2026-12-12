@@ -6,7 +6,7 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -34,17 +34,31 @@ body {
   background: transparent;
 }
 
+/* ══════ 创作区容器（阅读宽度）══════ */
+.article-shell {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px 32px 60px;
+}
+
 /* ══════ 文章内容渲染 ══════ */
 .article-content {
-  font-size: 15px;
-  line-height: 1.9;
+  font-size: 16px;
+  line-height: 1.95;
   color: #333;
+}
+
+.article-content h1 {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 8px 0 20px;
 }
 
 .article-content h2 {
   font-size: 20px;
   font-weight: 700;
-  margin: 28px 0 12px;
+  margin: 34px 0 14px;
   padding-left: 12px;
   border-left: 3px solid #ff4757;
 }
@@ -52,12 +66,12 @@ body {
 .article-content h3 {
   font-size: 17px;
   font-weight: 700;
-  margin: 22px 0 8px;
+  margin: 24px 0 10px;
   color: #444;
 }
 
 .article-content p {
-  margin-bottom: 14px;
+  margin-bottom: 1.1em;
 }
 
 .article-content strong {

@@ -34,19 +34,25 @@ export function HotTopicPanel({ topics, loading, selectedTopic, onSelect, onRefr
 
   const fmtHot = (v: number) => v > 10000 ? `${(v / 10000).toFixed(0)}万` : String(v)
 
+  const tagColor = (t: HotTopic) => {
+    if (t.platform === '小红书' || t.source === '小红书热榜') return 'magenta'
+    if (t.platform === '微博' || t.source === '微博热搜') return 'orange'
+    return 'red'
+  }
+  const tagText = (t: HotTopic) => t.platform === '小红书' ? '小红书' : t.platform === '微博' ? '微博' : '头条'
+
   return (
     <List
       dataSource={topics}
       renderItem={(topic, i) => {
         const isSelected = selectedTopic?.title === topic.title
         const isTop3 = i < 3
-        const isWeibo = topic.source === '微博热搜'
 
         return (
           <div
             onClick={() => onSelect(topic)}
             style={{
-              padding: '12px 16px',
+              padding: '13px 16px',
               cursor: 'pointer',
               borderBottom: '1px solid #f5f5f5',
               background: isSelected ? '#fff2f3' : isTop3 ? '#fffaf5' : '#fff',
@@ -72,11 +78,13 @@ export function HotTopicPanel({ topics, loading, selectedTopic, onSelect, onRefr
                   {isTop3 && <FireOutlined style={{ color: '#ff4757', marginRight: 4, fontSize: 12 }} />}
                   {topic.title}
                 </Text>
-                <div style={{ marginTop: 3, display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <Tag color={isWeibo ? 'orange' : 'red'} style={{ fontSize: 11, lineHeight: '18px', margin: 0 }}>
-                    {topic.source}
+                <div style={{ marginTop: 4, display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <Tag color={tagColor(topic)} style={{ fontSize: 11, lineHeight: '18px', margin: 0 }}>
+                    {tagText(topic)}
                   </Tag>
-                  <span style={{ fontSize: 11, color: '#999' }}>{fmtHot(topic.hotValue)}</span>
+                  {topic.hotValue > 0 && (
+                    <span style={{ fontSize: 11, color: '#999' }}>🔥 {fmtHot(topic.hotValue)}</span>
+                  )}
                   {isSelected && <ArrowRightOutlined style={{ color: '#ff4757', fontSize: 11 }} />}
                 </div>
               </div>
