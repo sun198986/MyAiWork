@@ -112,29 +112,24 @@ function startServer() {
       return;
     }
 
-    // ── API 代理：小红书热榜（ALAPI 今日热榜）──
-    if (reqUrl.startsWith('/api/xhs')) {
-      const query = reqUrl.includes('?') ? reqUrl.slice(reqUrl.indexOf('?')) : '';
-      const opts = {
-        hostname: 'v3.alapi.cn',
-        port: 443,
-        path: '/api/tophub' + query,
-        method: 'GET',
-        headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' },
-      };
-      const proxy = https.request(opts, (pres) => {
-        let body = '';
-        pres.on('data', (c) => body += c);
-        pres.on('end', () => {
-          res.writeHead(pres.statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-          res.end(body);
-        });
-      });
-      proxy.on('error', (e) => {
-        res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ code: 502, message: '小红书接口代理失败: ' + e.code }));
-      });
-      proxy.end();
+    // ── API 代理：抖音热榜 ──
+    if (reqUrl.startsWith('/api/douyin')) {
+      const target = reqUrl.replace('/api/douyin', '');
+      proxyRequest('www.iesdouyin.com', target, { 'Referer': 'https://www.douyin.com/' }, res);
+      return;
+    }
+
+    // ── API 代理：知乎热榜 ──
+    if (reqUrl.startsWith('/api/zhihu')) {
+      const target = reqUrl.replace('/api/zhihu', '');
+      proxyRequest('api.zhihu.com', target, { 'Referer': 'https://www.zhihu.com/hot' }, res);
+      return;
+    }
+
+    // ── API 代理：B站热搜 ──
+    if (reqUrl.startsWith('/api/bilibili')) {
+      const target = reqUrl.replace('/api/bilibili', '');
+      proxyRequest('app.bilibili.com', target, { 'Referer': 'https://www.bilibili.com/' }, res);
       return;
     }
 

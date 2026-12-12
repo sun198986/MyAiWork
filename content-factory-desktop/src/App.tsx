@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import {
-  Layout, Input, Select, Button, Divider, Space, Tag, message, Segmented,
-  Switch, TimePicker, Drawer, Empty, Tooltip, Badge,
+  Layout, Input, Select, Button, Divider, Space, message, Segmented,
+  Switch, TimePicker, Drawer, Tooltip, Badge,
 } from 'antd'
 import {
   FireOutlined, EditOutlined, SettingOutlined,
@@ -12,12 +12,19 @@ import dayjs, { Dayjs } from 'dayjs'
 import { HotTopicPanel } from './components/HotTopicPanel'
 import { ArticlePanel } from './components/ArticlePanel'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
+import type { Platform } from './services/hotTopics'
 import { generateArticle } from './services/generator'
 import type { HotTopic, Article, WritingStyle, ModelChoice } from './types'
 
 const { Header, Content } = Layout
 
-type Platform = '头条' | '小红书'
+const PLATFORMS: Platform[] = ['头条', '微博', '抖音', '知乎', 'B站']
+const PLATFORM_LABEL: Record<Platform, string> = {
+  '头条': '🔥 头条', '微博': '💬 微博', '抖音': '🎵 抖音', '知乎': '📘 知乎', 'B站': '📺 B站',
+}
+const PLATFORM_ICON: Record<Platform, string> = {
+  '头条': '🔥', '微博': '💬', '抖音': '🎵', '知乎': '📘', 'B站': '📺',
+}
 
 // 娱乐相关关键词
 const ENTERTAINMENT_KW = [
@@ -44,14 +51,13 @@ export default function App() {
   const [style, setStyle] = useState<WritingStyle>(() =>
     (localStorage.getItem('cf_style') as WritingStyle) || '深度调查'
   )
-  // 小红书热榜 Token（ALAPI）
-  const [xhsToken, setXhsToken] = useState(() => localStorage.getItem('cf_xhs_token') || '')
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   // ── 平台 ──
-  const [platform, setPlatform] = useState<Platform>(() =>
-    localStorage.getItem('cf_platform') === '小红书' ? '小红书' : '头条'
-  )
+  const [platform, setPlatform] = useState<Platform>(() => {
+    const saved = localStorage.getItem('cf_platform') as Platform
+    return PLATFORMS.includes(saved) ? saved : '头条'
+  })
 
   // ── 热点数据 ──
   const [topics, setTopics] = useState<HotTopic[]>([])
@@ -140,14 +146,13 @@ export default function App() {
   }, [scheduleEnabled, scheduleTime, style, model, apiKey])
 
   // ── 加载热点 ──
-  const loadTopics = useCallback(async (p: Platform, token: string, silent = false) => {
+  const loadTopics = useCallback(async (p: Platform, silent = false) => {
     setLoadingTopics(true)
     try {
-      const data = await fetchByPlatform(p, token)
+      const data = await fetchByPlatform(p)
       setTopics(data)
       if (!silent) {
-        if (p === '小红书' && !token) message.warning('请先在设置里填写小红书 API Token')
-        else if (data.length === 0) message.warning('未获取到热点，请检查网络或 Token')
+        if (data.length === 0) message.warning('未获取到热点，请稍后重试')
         else message.success(`获取到 ${data.length} 条热点`)
       }
     } catch (err: any) {
@@ -161,7 +166,7 @@ export default function App() {
     setSelectedTopic(null)
     setArticle(null)
     setCategory('全部')
-    loadTopics(platform, xhsToken)
+    loadTopics(platform)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [platform])
 
@@ -170,14 +175,12 @@ export default function App() {
     localStorage.setItem('cf_api_key', apiKey)
     localStorage.setItem('cf_model', model)
     localStorage.setItem('cf_style', style)
-    localStorage.setItem('cf_xhs_token', xhsToken)
     localStorage.setItem('cf_platform', platform)
     message.success('设置已保存')
-    if (platform === '小红书') loadTopics('小红书', xhsToken)
-  }, [apiKey, model, style, xhsToken, platform, loadTopics])
+  }, [apiKey, model, style, platform])
 
   // 手动刷新
-  const refreshTopics = useCallback(() => loadTopics(platform, xhsToken), [loadTopics, platform, xhsToken])
+  const refreshTopics = useCallback(() => loadTopics(platform), [loadTopics, platform])
 
   // 选中话题
   const selectTopic = useCallback((topic: HotTopic) => {
@@ -236,7 +239,7 @@ export default function App() {
     if (article) doGenerate(article.topic, article.source, article.hotValue)
   }
 
-  const platformTitle = platform === '小红书' ? '🍠 小红书热榜' : '🔥 实时热点'
+  const platformTitle = platform === '头条' ? '🔥 实时热点' : `${PLATFORM_ICON[platform]} ${platform}热榜`
 
   return (
     <Layout style={{ height: '100vh' }}>
@@ -254,10 +257,7 @@ export default function App() {
         <Segmented
           value={platform}
           onChange={v => setPlatform(v as Platform)}
-          options={[
-            { value: '头条', label: '🔥 头条' },
-            { value: '小红书', label: '🍠 小红书' },
-          ]}
+          options={PLATFORMS.map(p => ({ value: p, label: PLATFORM_LABEL[p] }))}
         />
 
         <div style={{ flex: 1 }} />
@@ -335,27 +335,13 @@ export default function App() {
           )}
 
           <div style={{ flex: 1, overflow: 'auto' }}>
-            {platform === '小红书' && !xhsToken ? (
-              <Empty
-                description={
-                  <div style={{ fontSize: 13, color: '#999' }}>
-                    尚未配置小红书 Token<br />
-                    <span style={{ fontSize: 12 }}>去 ALAPI 注册后填入设置</span>
-                  </div>
-                }
-                style={{ padding: 48 }}
-              >
-                <Button type="primary" onClick={() => setSettingsOpen(true)}>去设置</Button>
-              </Empty>
-            ) : (
-              <HotTopicPanel
-                topics={filteredTopics}
-                loading={loadingTopics}
-                selectedTopic={selectedTopic}
-                onSelect={selectTopic}
-                onRefresh={refreshTopics}
-              />
-            )}
+            <HotTopicPanel
+              topics={filteredTopics}
+              loading={loadingTopics}
+              selectedTopic={selectedTopic}
+              onSelect={selectTopic}
+              onRefresh={refreshTopics}
+            />
           </div>
         </div>
 
@@ -389,19 +375,6 @@ export default function App() {
             size="small"
           />
           <div style={{ fontSize: 11, color: '#bbb', marginTop: 4 }}>默认 magpie，走本地百炼网关</div>
-        </div>
-
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>小红书 Token（ALAPI）</div>
-          <Input.Password
-            value={xhsToken}
-            onChange={e => setXhsToken(e.target.value)}
-            placeholder="在 alapi.cn 注册获取"
-            size="small"
-          />
-          <div style={{ fontSize: 11, color: '#bbb', marginTop: 4 }}>
-            用于拉取小红书热榜，<a href="https://www.alapi.cn" target="_blank" rel="noreferrer">alapi.cn</a>
-          </div>
         </div>
 
         <div style={{ marginBottom: 20 }}>

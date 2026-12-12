@@ -1,16 +1,21 @@
 import type { HotTopic } from '../types'
 
+export type Platform = '头条' | '微博' | '抖音' | '知乎' | 'B站'
+
 // 开发环境用 Vite 代理，生产环境用 start.js 代理
 const TOUTIAO_API = '/api/toutiao/hot-event/hot-board/?origin=toutiao_pc'
 const WEIBO_API = '/api/weibo/ajax/side/hotSearch'
-const XHS_API = '/api/xhs' // → ALAPI 今日热榜 (tophub)
+const DOUYIN_API = '/api/douyin/web/api/v2/hotsearch/billboard/word/'
+const ZHIHU_API = '/api/zhihu/topstory/hot-list?limit=30'
+const BILIBILI_API = '/api/bilibili/x/v2/search/trending/ranking?limit=20'
 
-/** 把「1.2万」「3.4亿」「12,345」解析成数字 */
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+
+/** 把「1.2万」「3.4亿」「12,345热度」解析成数字 */
 function parseHotValue(raw: unknown): number {
   if (typeof raw === 'number') return raw
   if (!raw) return 0
-  const s = String(raw).replace(/[^\d.万亿wW]/g, '')
-  const m = s.match(/([\d.]+)\s*(万|亿|w|W)?/)
+  const m = String(raw).match(/([\d.]+)\s*(万|亿|w|W)?/)
   if (!m) return 0
   const n = parseFloat(m[1])
   if (isNaN(n)) return 0
@@ -19,12 +24,14 @@ function parseHotValue(raw: unknown): number {
   return Math.round(n)
 }
 
+async function jget(url: string): Promise<any> {
+  const resp = await fetch(url, { headers: { 'User-Agent': UA } })
+  return resp.json()
+}
+
 export async function fetchToutiao(): Promise<HotTopic[]> {
   try {
-    const resp = await fetch(TOUTIAO_API, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
-    })
-    const data = await resp.json()
+    const data = await jget(TOUTIAO_API)
     return (data.data || []).map((item: any) => ({
       title: item.Title || '',
       hotValue: parseInt(item.HotValue) || 0,
@@ -40,12 +47,7 @@ export async function fetchToutiao(): Promise<HotTopic[]> {
 
 export async function fetchWeibo(): Promise<HotTopic[]> {
   try {
-    const resp = await fetch(WEIBO_API, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-      }
-    })
-    const data = await resp.json()
+    const data = await jget(WEIBO_API)
     return (data.data?.realtime || [])
       .filter((item: any) => !item.word?.includes('广告'))
       .map((item: any) => ({
@@ -61,45 +63,77 @@ export async function fetchWeibo(): Promise<HotTopic[]> {
   }
 }
 
-/**
- * 小红书热榜（ALAPI 今日热榜）
- * 返回格式: { code:200, data:{ name, list:[{ title, link, other }] } }
- */
-export async function fetchXiaohongshu(token: string, type = 'xhs'): Promise<HotTopic[]> {
-  if (!token) return []
-  const resp = await fetch(
-    `${XHS_API}?token=${encodeURIComponent(token)}&type=${encodeURIComponent(type)}`
-  )
-  const data = await resp.json()
-  if (data?.code && data.code !== 200) {
-    const msg = data.message || data.msg || `接口错误 ${data.code}`
-    throw new Error(msg)
+/** 抖音热榜 */
+export async function fetchDouyin(): Promise<HotTopic[]> {
+  try {
+    const data = await jget(DOUYIN_API)
+    return (data.word_list || []).map((item: any) => ({
+      title: item.word || '',
+      hotValue: item.hot_value || 0,
+      url: `https://www.douyin.com/search/${encodeURIComponent(item.word || '')}`,
+      source: '抖音热榜',
+      platform: '抖音' as const,
+    })).filter((t: HotTopic) => t.title)
+  } catch {
+    console.warn('抖音抓取失败')
+    return []
   }
-  const list: any[] = data?.data?.list || []
-  return list.map((item: any) => ({
-    title: item.title || '',
-    hotValue: parseHotValue(item.other),
-    url: item.link || '',
-    source: '小红书热榜',
-    platform: '小红书' as const,
-  })).filter(t => t.title)
+}
+
+/** 知乎热榜 */
+export async function fetchZhihu(): Promise<HotTopic[]> {
+  try {
+    const data = await jget(ZHIHU_API)
+    return (data.data || []).map((item: any) => {
+      const target = item.target || {}
+      return {
+        title: target.title || '',
+        hotValue: parseHotValue(item.detail_text),
+        url: target.id ? `https://www.zhihu.com/question/${target.id}` : (target.url || ''),
+        source: '知乎热榜',
+        platform: '知乎' as const,
+      }
+    }).filter((t: HotTopic) => t.title)
+  } catch {
+    console.warn('知乎抓取失败')
+    return []
+  }
+}
+
+/** B站热搜 */
+export async function fetchBilibili(): Promise<HotTopic[]> {
+  try {
+    const data = await jget(BILIBILI_API)
+    return (data.data?.list || []).map((item: any) => ({
+      title: item.show_name || item.keyword || '',
+      hotValue: 0,
+      url: `https://search.bilibili.com/all?keyword=${encodeURIComponent(item.keyword || '')}`,
+      source: 'B站热搜',
+      platform: 'B站' as const,
+    })).filter((t: HotTopic) => t.title)
+  } catch {
+    console.warn('B站抓取失败')
+    return []
+  }
 }
 
 /** 按平台拉取 */
-export async function fetchByPlatform(
-  platform: '头条' | '小红书',
-  xhsToken: string,
-): Promise<HotTopic[]> {
-  if (platform === '小红书') {
-    return fetchXiaohongshu(xhsToken)
+export async function fetchByPlatform(platform: Platform): Promise<HotTopic[]> {
+  switch (platform) {
+    case '头条':
+      return fetchToutiao()
+    case '微博':
+      return fetchWeibo()
+    case '抖音':
+      return fetchDouyin()
+    case '知乎':
+      return fetchZhihu()
+    case 'B站':
+      return fetchBilibili()
   }
-  const [toutiao, weibo] = await Promise.all([fetchToutiao(), fetchWeibo()])
-  const all = [...toutiao, ...weibo]
-  all.sort((a, b) => b.hotValue - a.hotValue)
-  return all
 }
 
-/** 保留：全部平台聚合（定时任务用） */
+/** 保留：头条+微博（定时任务用） */
 export async function fetchAllHot(limit = 15): Promise<HotTopic[]> {
   const [toutiao, weibo] = await Promise.all([fetchToutiao(), fetchWeibo()])
   const all = [...toutiao, ...weibo]

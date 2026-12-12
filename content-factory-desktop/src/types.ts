@@ -4,7 +4,7 @@ export interface HotTopic {
   hotValue: number
   url: string
   source: string
-  platform?: '头条' | '微博' | '小红书'
+  platform?: '头条' | '微博' | '抖音' | '知乎' | 'B站'
 }
 
 /** 文章 */

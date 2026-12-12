@@ -35,11 +35,15 @@ export function HotTopicPanel({ topics, loading, selectedTopic, onSelect, onRefr
   const fmtHot = (v: number) => v > 10000 ? `${(v / 10000).toFixed(0)}万` : String(v)
 
   const tagColor = (t: HotTopic) => {
-    if (t.platform === '小红书' || t.source === '小红书热榜') return 'magenta'
-    if (t.platform === '微博' || t.source === '微博热搜') return 'orange'
-    return 'red'
+    switch (t.platform) {
+      case '微博': return 'orange'
+      case '抖音': return 'volcano'
+      case '知乎': return 'blue'
+      case 'B站': return 'cyan'
+      default: return 'red'
+    }
   }
-  const tagText = (t: HotTopic) => t.platform === '小红书' ? '小红书' : t.platform === '微博' ? '微博' : '头条'
+  const tagText = (t: HotTopic) => t.platform || '头条'
 
   return (
     <List
