@@ -67,27 +67,22 @@ export async function fetchWeibo(): Promise<HotTopic[]> {
  */
 export async function fetchXiaohongshu(token: string, type = 'xhs'): Promise<HotTopic[]> {
   if (!token) return []
-  try {
-    const resp = await fetch(
-      `${XHS_API}?token=${encodeURIComponent(token)}&type=${encodeURIComponent(type)}`
-    )
-    const data = await resp.json()
-    if (data?.code && data.code !== 200) {
-      console.warn('小红书接口返回:', data.code, data.message || data.msg || '')
-      return []
-    }
-    const list: any[] = data?.data?.list || []
-    return list.map((item: any) => ({
-      title: item.title || '',
-      hotValue: parseHotValue(item.other),
-      url: item.link || '',
-      source: '小红书热榜',
-      platform: '小红书' as const,
-    })).filter(t => t.title)
-  } catch {
-    console.warn('小红书抓取失败')
-    return []
+  const resp = await fetch(
+    `${XHS_API}?token=${encodeURIComponent(token)}&type=${encodeURIComponent(type)}`
+  )
+  const data = await resp.json()
+  if (data?.code && data.code !== 200) {
+    const msg = data.message || data.msg || `接口错误 ${data.code}`
+    throw new Error(msg)
   }
+  const list: any[] = data?.data?.list || []
+  return list.map((item: any) => ({
+    title: item.title || '',
+    hotValue: parseHotValue(item.other),
+    url: item.link || '',
+    source: '小红书热榜',
+    platform: '小红书' as const,
+  })).filter(t => t.title)
 }
 
 /** 按平台拉取 */

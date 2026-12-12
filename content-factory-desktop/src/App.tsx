@@ -150,8 +150,8 @@ export default function App() {
         else if (data.length === 0) message.warning('未获取到热点，请检查网络或 Token')
         else message.success(`获取到 ${data.length} 条热点`)
       }
-    } catch {
-      message.error('热点获取失败，请检查网络')
+    } catch (err: any) {
+      message.error(err?.message || '热点获取失败，请检查网络')
     }
     setLoadingTopics(false)
   }, [])
