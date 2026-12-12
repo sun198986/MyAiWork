@@ -79,6 +79,39 @@ function startServer() {
       return;
     }
 
+    // ── API 代理：本地 magpie 网关（百炼 Token Plan）──
+    if (reqUrl.startsWith('/api/llm')) {
+      const target = reqUrl.replace('/api/llm', '');
+      let body = '';
+      req.on('data', (chunk) => body += chunk);
+      req.on('end', () => {
+        const proxy = http.request({
+          hostname: '127.0.0.1',
+          port: 3425,
+          path: '/v1' + target,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': req.headers['authorization'] || 'Bearer magpie',
+            'Content-Length': Buffer.byteLength(body),
+          },
+        }, (pres) => {
+          let out = '';
+          pres.on('data', (chunk) => out += chunk);
+          pres.on('end', () => {
+            res.writeHead(pres.statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+            res.end(out);
+          });
+        });
+        proxy.on('error', (e) => {
+          res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: { message: '本地网关未运行（' + e.code + '），请先启动 magpie' } }));
+        });
+        proxy.end(body);
+      });
+      return;
+    }
+
     // ── 静态文件 ──
     let fp = path.join(DIST, reqUrl.split('?')[0]);
     if (fp.endsWith('/')) fp = path.join(fp, 'index.html');

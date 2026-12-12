@@ -1,6 +1,7 @@
 import type { Article, WritingStyle, ModelChoice } from '../types'
 
-const BAILIAN_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+// 通过本地 start.js 代理转发到 magpie 网关（百炼 Token Plan 月订阅）
+const LLM_ENDPOINT = '/api/llm/chat/completions'
 
 const SYSTEM_PROMPT = `你是一位资深内容创作者，擅长为今日头条、微信公众号等平台撰写高质量文章。
 
@@ -26,8 +27,8 @@ const STYLE_GUIDE: Record<WritingStyle, string> = {
 }
 
 const MODEL_MAP: Record<ModelChoice, string> = {
-  'qwen-plus': 'qwen-plus',
-  'qwen-max': 'qwen-max',
+  'qwen4-max': 'bailian-token-plan/qwen4-max[1m]',
+  'deepseek-flash': 'bailian-token-plan/deepseek-v4.1-flash[1m]',
 }
 
 export async function generateArticle(
@@ -55,7 +56,7 @@ export async function generateArticle(
 请生成一篇完整的文章，用 Markdown 格式输出。`
 
   try {
-    const response = await fetch(`${BAILIAN_BASE}/chat/completions`, {
+    const response = await fetch(LLM_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

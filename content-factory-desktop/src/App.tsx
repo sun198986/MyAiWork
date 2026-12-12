@@ -31,10 +31,11 @@ const ENTERTAINMENT_KW = [
 
 export default function App() {
   // 设置
-  const [apiKey, setApiKey] = useState(() => localStorage.getItem('cf_api_key') || 'sk-dc59c6ae551142f2b3ca1520c9abec5e')
-  const [model, setModel] = useState<ModelChoice>(() =>
-    (localStorage.getItem('cf_model') as ModelChoice) || 'qwen-plus'
-  )
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem('cf_api_key') || 'magpie')
+  const [model, setModel] = useState<ModelChoice>(() => {
+    const saved = localStorage.getItem('cf_model')
+    return saved === 'qwen4-max' || saved === 'deepseek-flash' ? saved : 'deepseek-flash'
+  })
   const [style, setStyle] = useState<WritingStyle>(() =>
     (localStorage.getItem('cf_style') as WritingStyle) || '深度调查'
   )
@@ -243,7 +244,7 @@ export default function App() {
 
           <div style={{ marginBottom: 20 }}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>
-              <SettingOutlined /> DeepSeek API Key
+              <SettingOutlined /> 本地网关 Token（默认 magpie）
             </div>
             <Input.Password
               value={apiKey}
@@ -262,8 +263,8 @@ export default function App() {
               size="small"
               style={{ width: '100%' }}
               options={[
-                { value: 'qwen-plus', label: '🚀 Qwen-Plus（推荐）' },
-                { value: 'qwen-max', label: '🧠 Qwen-Max（最强）' },
+                { value: 'deepseek-flash', label: '⚡ DeepSeek V4.1 Flash（推荐）' },
+                { value: 'qwen4-max', label: '🧠 Qwen4 Max（最强）' },
               ]}
             />
           </div>

@@ -27,4 +27,4 @@ export interface Article {
 export type WritingStyle = '深度调查' | '热点快评' | '民生叙事' | '数据解读' | '轻松科普'
 
 /** 模型选择 */
-export type ModelChoice = 'qwen-plus' | 'qwen-max'
+export type ModelChoice = 'qwen4-max' | 'deepseek-flash'
