@@ -1,73 +1,102 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
-import { Layout, Input, Select, Button, Divider, Space, Tag, message, Spin, Segmented, Switch, TimePicker } from 'antd'
+import {
+  Layout, Input, Select, Button, Divider, Space, message, Segmented,
+  Switch, TimePicker, Drawer, Tooltip, Badge,
+} from 'antd'
 import {
   FireOutlined, EditOutlined, SettingOutlined,
   ThunderboltOutlined, ReloadOutlined, BookOutlined,
-  StarOutlined, RocketOutlined, ClockCircleOutlined,
+  RocketOutlined, ClockCircleOutlined,
 } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
 import { HotTopicPanel } from './components/HotTopicPanel'
+import { TopicIdeaPanel } from './components/TopicIdeaPanel'
 import { ArticlePanel } from './components/ArticlePanel'
-import { fetchAllHot } from './services/hotTopics'
+import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
+import { searchTopicIdeas } from './services/topicIdeas'
+import { recommendTopics } from './services/recommend'
+import type { Recommendation } from './services/recommend'
+import { reviewArticle } from './services/review'
+import type { ArticleReview } from './services/review'
+import type { Platform } from './services/hotTopics'
 import { generateArticle } from './services/generator'
 import type { HotTopic, Article, WritingStyle, ModelChoice } from './types'
+import { ENTERTAINMENT_KW } from './constants'
 
-const { Sider, Content } = Layout
+const { Header, Content } = Layout
 
-// 娱乐相关关键词
-const ENTERTAINMENT_KW = [
-  '明星', '演员', '歌手', '导演', '电影', '电视', '综艺', '音乐', '演唱会',
-  '恋情', '出轨', '分手', '结婚', '离婚', '绯闻', '八卦', '恋情',
-  '爆料', '曝光', '私生活', '前男友', '前女友', '恋情',
-  '选秀', '真人秀', '网剧', '新剧', '开播', '上映', '票房',
-  '红毯', '颁奖', '走秀', '代言', '写真', '杂志', '封面',
-  '直播', '网红', '主播', 'UP主', '博主',
-  '娱乐', '八卦', '娱乐圈', '艺人', '偶像', '男团', '女团',
-  '王菲', '谢霆锋', '刘晓庆', '范冰冰', '吴京', '周杰伦', '蔡徐坤', '肖战', '王一博',
-  '张艺兴', '杨幂', '赵丽颖', '刘德华', '成龙', '周星驰', '章子怡',
-  '奥运', '世界杯', 'NBA', '足球', '篮球', '电竞', '游戏',
-  '乒乓', '决赛', '夺冠', '金牌', '冠军', '王楚钦', '孙颖莎', '马龙',
-]
+const PLATFORMS: Platform[] = ['头条', '微博', '抖音', '知乎', 'B站']
+const PLATFORM_LABEL: Record<Platform, string> = {
+  '头条': '🔥 头条', '微博': '💬 微博', '抖音': '🎵 抖音', '知乎': '📘 知乎', 'B站': '📺 B站',
+}
+const PLATFORM_ICON: Record<Platform, string> = {
+  '头条': '🔥', '微博': '💬', '抖音': '🎵', '知乎': '📘', 'B站': '📺',
+}
 
 export default function App() {
-  // 设置
-  const [apiKey, setApiKey] = useState(() => localStorage.getItem('cf_api_key') || 'sk-dc59c6ae551142f2b3ca1520c9abec5e')
-  const [model, setModel] = useState<ModelChoice>(() =>
-    (localStorage.getItem('cf_model') as ModelChoice) || 'claude-opus-5-5'
-  )
+  // ── 设置 ──
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem('cf_api_key') || 'magpie')
+  const [model, setModel] = useState<ModelChoice>(() => {
+    const saved = localStorage.getItem('cf_model')
+    return saved === 'qwen4-max' || saved === 'deepseek-flash' ? saved : 'deepseek-flash'
+  })
   const [style, setStyle] = useState<WritingStyle>(() =>
     (localStorage.getItem('cf_style') as WritingStyle) || '深度调查'
   )
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
-  // 热点数据
+  // ── 平台 ──
+  const [platform, setPlatform] = useState<Platform>(() => {
+    const saved = localStorage.getItem('cf_platform') as Platform
+    return PLATFORMS.includes(saved) ? saved : '头条'
+  })
+
+  // ── 热点数据 ──
   const [topics, setTopics] = useState<HotTopic[]>([])
   const [loadingTopics, setLoadingTopics] = useState(false)
   const [selectedTopic, setSelectedTopic] = useState<HotTopic | null>(null)
 
-  // 文章
+  // ── 文章 ──
   const [article, setArticle] = useState<Article | null>(null)
   const [generating, setGenerating] = useState(false)
   const [customTopic, setCustomTopic] = useState('')
 
-  // 分类筛选
+  // ── 发布前检查 ──
+  const [review, setReview] = useState<ArticleReview | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const reviewSeq = useRef(0)
+
+  // ── 分类筛选（仅头条） ──
   const [category, setCategory] = useState<string>('全部')
+
+  // ── 选题灵感 ──
+  const [leftMode, setLeftMode] = useState<'hot' | 'idea'>('hot')
+  const [keyword, setKeyword] = useState('')
+  const [ideaLoading, setIdeaLoading] = useState(false)
+  const [ideaSearched, setIdeaSearched] = useState(false)
+  const [ideaSuggestions, setIdeaSuggestions] = useState<HotTopic[]>([])
+  const [ideaHits, setIdeaHits] = useState<HotTopic[]>([])
+  const [recentKeywords, setRecentKeywords] = useState<string[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('cf_idea_recent') || '[]')
+      return Array.isArray(raw) ? raw : []
+    } catch {
+      return []
+    }
+  })
+  const [recommendations, setRecommendations] = useState<Recommendation[]>([])
+  const [recIndex, setRecIndex] = useState(0)
+  const [recLoading, setRecLoading] = useState(false)
 
   // 根据分类筛选话题
   const filteredTopics = useMemo(() => {
-    if (category === '全部') return topics
-    if (category === '娱乐') {
-      return topics.filter(t =>
-        ENTERTAINMENT_KW.some(kw => t.title.includes(kw))
-      )
-    }
-    return topics
-  }, [topics, category])
+    if (platform !== '头条' || category === '全部') return topics
+    return topics.filter(t => ENTERTAINMENT_KW.some(kw => t.title.includes(kw)))
+  }, [topics, category, platform])
 
   // 娱乐热点中热度最高的
   const topEntertainment = useMemo(() => {
-    const ents = topics.filter(t =>
-      ENTERTAINMENT_KW.some(kw => t.title.includes(kw))
-    )
+    const ents = topics.filter(t => ENTERTAINMENT_KW.some(kw => t.title.includes(kw)))
     if (ents.length === 0) return null
     return ents.reduce((a, b) => a.hotValue > b.hotValue ? a : b)
   }, [topics])
@@ -91,240 +120,335 @@ export default function App() {
   // 定时器：每 15 秒检查一次（首次立即检查）
   useEffect(() => {
     if (!scheduleEnabled) return
-
     const checkAndRun = () => {
       const now = new Date()
       const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
       const current = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-
-      // 到达设定时间，且今天还没执行过
       if (current !== scheduleTime || lastAutoDate.current === today) return
 
       lastAutoDate.current = today
       console.log(`[⏰ 定时任务] ${scheduleTime} 已触发，准备自动写稿...`)
-        // 先刷新热点，等热点加载完再生成
-        setLoadingTopics(true)
-        fetchAllHot(15).then(data => {
-          setTopics(data)
-          setLoadingTopics(false)
-          // 找娱乐热点
-          const ents = data.filter((t: HotTopic) =>
-            ENTERTAINMENT_KW.some(kw => t.title.includes(kw))
-          )
-          if (ents.length === 0) {
-            message.warning('定时任务：未找到娱乐热点，跳过写稿')
-            return
-          }
-          const top = ents.reduce((a: HotTopic, b: HotTopic) => a.hotValue > b.hotValue ? a : b)
-          setSelectedTopic(top)
-          setGenerating(true)
-          setArticle(null)
-          return generateArticle(top.title, style, top.hotValue, top.source, model, apiKey)
-        }).then(result => {
-          if (result && !result.error) {
-            setArticle(result)
-            message.success(`⏰ 定时写稿完成：「${result.title}」`)
-          } else if (result?.error) {
-            message.error(`定时写稿失败：${result.error}`)
-          }
-        }).catch(err => {
-          message.error('定时写稿失败')
-        }).finally(() => {
-          setGenerating(false)
-        })
-      }
-    // 立即检查一次，然后每 15 秒检查
+      setLoadingTopics(true)
+      fetchAllHot(15).then(data => {
+        setTopics(data)
+        setLoadingTopics(false)
+        const ents = data.filter((t: HotTopic) => ENTERTAINMENT_KW.some(kw => t.title.includes(kw)))
+        if (ents.length === 0) {
+          message.warning('定时任务：未找到娱乐热点，跳过写稿')
+          return
+        }
+        const top = ents.reduce((a: HotTopic, b: HotTopic) => a.hotValue > b.hotValue ? a : b)
+        setPlatform('头条')
+        setSelectedTopic(top)
+        setGenerating(true)
+        setArticle(null)
+        return generateArticle(top.title, style, top.hotValue, top.source, model, apiKey)
+      }).then(result => {
+        if (result && !result.error) {
+          setArticle(result)
+          message.success(`⏰ 定时写稿完成：「${result.title}」`)
+        } else if (result?.error) {
+          message.error(`定时写稿失败：${result.error}`)
+        }
+      }).catch(() => {
+        message.error('定时写稿失败')
+      }).finally(() => {
+        setGenerating(false)
+      })
+    }
     checkAndRun()
     const timer = setInterval(checkAndRun, 15_000)
     return () => clearInterval(timer)
   }, [scheduleEnabled, scheduleTime, style, model, apiKey])
+
+  // ── 加载热点 ──
+  const loadTopics = useCallback(async (p: Platform, silent = false) => {
+    setLoadingTopics(true)
+    try {
+      const data = await fetchByPlatform(p)
+      setTopics(data)
+      if (!silent) {
+        if (data.length === 0) message.warning('未获取到热点，请稍后重试')
+        else message.success(`获取到 ${data.length} 条热点`)
+      }
+    } catch (err: any) {
+      message.error(err?.message || '热点获取失败，请检查网络')
+    }
+    setLoadingTopics(false)
+  }, [])
+
+  // 切换平台自动加载（保留已生成的文章，只刷新列表）
+  useEffect(() => {
+    setCategory('全部')
+    loadTopics(platform)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [platform])
 
   // 保存设置
   const saveSettings = useCallback(() => {
     localStorage.setItem('cf_api_key', apiKey)
     localStorage.setItem('cf_model', model)
     localStorage.setItem('cf_style', style)
+    localStorage.setItem('cf_platform', platform)
     message.success('设置已保存')
-  }, [apiKey, model, style])
+  }, [apiKey, model, style, platform])
 
-  // 刷新热点
-  const refreshTopics = useCallback(async () => {
-    setLoadingTopics(true)
-    try {
-      const data = await fetchAllHot(15)
-      setTopics(data)
-      message.success(`获取到 ${data.length} 条热点`)
-    } catch {
-      message.error('热点获取失败，请检查网络')
+  // 手动刷新
+  const refreshTopics = useCallback(() => loadTopics(platform), [loadTopics, platform])
+
+  // 选题灵感：关键词 → 搜索联想 + 平台热榜命中
+  const runIdeaSearch = useCallback(async (kwArg?: string) => {
+    const kw = (kwArg ?? keyword).trim()
+    if (!kw) {
+      message.warning('请输入关键词')
+      return
     }
-    setLoadingTopics(false)
-  }, [])
+    setKeyword(kw)
+    setLeftMode('idea')
+    setIdeaLoading(true)
+    setIdeaSearched(true)
+    try {
+      const res = await searchTopicIdeas(kw)
+      setIdeaSuggestions(res.suggestions)
+      setIdeaHits(res.platformHits)
+      const total = res.suggestions.length + res.platformHits.length
+      if (total === 0) message.warning('没有找到相关联想，换个关键词试试')
+      else message.success(`找到 ${total} 条选题灵感`)
+      setRecentKeywords(prev => {
+        const next = [kw, ...prev.filter(x => x !== kw)].slice(0, 8)
+        localStorage.setItem('cf_idea_recent', JSON.stringify(next))
+        return next
+      })
+    } catch (err: any) {
+      message.error(err?.message || '联想获取失败，请检查网络')
+    }
+    setIdeaLoading(false)
+  }, [keyword])
+
+  // 进入「选题灵感」时自动推荐一个选题
+  useEffect(() => {
+    if (leftMode !== 'idea') return
+    let cancelled = false
+    setRecLoading(true)
+    recommendTopics()
+      .then(list => {
+        if (cancelled) return
+        setRecommendations(list)
+        setRecIndex(0)
+      })
+      .catch(() => {
+        if (!cancelled) message.error('推荐选题获取失败')
+      })
+      .finally(() => {
+        if (!cancelled) setRecLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [leftMode])
 
   // 选中话题
   const selectTopic = useCallback((topic: HotTopic) => {
+    reviewSeq.current++
     setSelectedTopic(topic)
     setArticle(null)
+    setReview(null)
+    setReviewing(false)
   }, [])
+
+  // 推荐选题：换一个 / 采用
+  const nextRecommendation = useCallback(() => {
+    setRecIndex(i => (recommendations.length ? (i + 1) % recommendations.length : 0))
+  }, [recommendations.length])
+
+  const useRecommendation = useCallback((topic: HotTopic) => {
+    selectTopic(topic)
+    message.success(`已采用推荐选题：${topic.title}`)
+  }, [selectTopic])
+
+  // 发布前检查：查重 + 法律风险 + 事实风险 + 可发表性
+  const runReview = useCallback(async (art: Article) => {
+    const seq = ++reviewSeq.current
+    setReviewing(true)
+    setReview(null)
+    try {
+      const result = await reviewArticle(art, model, apiKey)
+      if (reviewSeq.current === seq) {
+        setReview(result)
+        if (result.source === 'local') message.warning('AI 审核暂不可用，已切换为本地规则预检')
+      }
+    } catch (err: any) {
+      if (reviewSeq.current === seq) message.error(`发布检查失败：${err?.message || '未知错误'}`)
+    } finally {
+      if (reviewSeq.current === seq) setReviewing(false)
+    }
+  }, [model, apiKey])
 
   // 生成文章
   const doGenerate = useCallback(async (topicText: string, source: string, hotValue: number) => {
     if (!apiKey) {
-      message.error('请先设置 API Key')
+      message.error('请先设置网关 Token')
       return
     }
+    reviewSeq.current++
+    setReview(null)
+    setReviewing(false)
     setGenerating(true)
     setArticle(null)
     try {
       const result = await generateArticle(topicText, style, hotValue, source, model, apiKey)
-      if (result.error) {
-        message.error(result.error)
-      } else {
+      if (result.error) message.error(result.error)
+      else {
         setArticle(result)
-        message.success('文章生成完成！')
+        message.success('文章生成完成！正在做发布前检查...')
+        runReview(result)
       }
     } catch (err: any) {
       message.error(err.message || '生成失败')
     }
     setGenerating(false)
-  }, [apiKey, style, model])
+  }, [apiKey, style, model, runReview])
 
-  // 从选中话题生成
   const generateFromSelected = () => {
-    if (selectedTopic) {
-      doGenerate(selectedTopic.title, selectedTopic.source, selectedTopic.hotValue)
-    }
+    if (selectedTopic) doGenerate(selectedTopic.title, selectedTopic.source, selectedTopic.hotValue)
   }
 
-  // 从自定义话题生成
   const generateFromCustom = () => {
-    if (customTopic.trim()) {
-      doGenerate(customTopic.trim(), '自定义话题', 0)
+    const text = customTopic.trim()
+    if (text) {
+      // 自定义话题也要选中，右侧才会显示「创作中 / 文章」
+      setSelectedTopic({ title: text, hotValue: 0, url: '', source: '自定义话题' })
+      doGenerate(text, '自定义话题', 0)
+      setSettingsOpen(false)
     }
   }
 
-  // 一键娱乐写稿：找热度最高的娱乐话题，自动生成
+  // 一键娱乐写稿
   const autoGenerateEntertainment = useCallback(async () => {
-    if (!apiKey) { message.error('请先设置 API Key'); return }
+    if (!apiKey) { message.error('请先设置网关 Token'); return }
     if (!topEntertainment) { message.warning('未找到娱乐相关热点'); return }
-
     const t = topEntertainment
+    reviewSeq.current++
+    setReview(null)
+    setReviewing(false)
     setSelectedTopic(t)
     setGenerating(true)
     setArticle(null)
-
     try {
       const result = await generateArticle(t.title, style, t.hotValue, t.source, model, apiKey)
-      if (result.error) {
-        message.error(result.error)
-      } else {
+      if (result.error) message.error(result.error)
+      else {
         setArticle(result)
-        message.success(`娱乐热稿生成完成：「${result.title}」`)
+        message.success(`娱乐热稿生成完成：「${result.title}」，正在做发布前检查...`)
+        runReview(result)
       }
     } catch (err: any) {
       message.error(err.message || '生成失败')
     }
     setGenerating(false)
-  }, [apiKey, style, model, topEntertainment])
+  }, [apiKey, style, model, topEntertainment, runReview])
+
   const regenerate = () => {
-    if (article) {
-      doGenerate(article.topic, article.source, article.hotValue)
-    }
+    if (article) doGenerate(article.topic, article.source, article.hotValue)
   }
+
+  const platformTitle = platform === '头条' ? '🔥 实时热点' : `${PLATFORM_ICON[platform]} ${platform}热榜`
 
   return (
     <Layout style={{ height: '100vh' }}>
-      {/* ── 设置侧边栏 ── */}
-      <Sider width={280} style={{ background: '#fff', borderRight: '1px solid #f0f0f0', overflow: 'auto' }}>
-        <div style={{ padding: '20px 16px' }}>
-          <div style={{ fontSize: 18, fontWeight: 900, marginBottom: 24, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ThunderboltOutlined style={{ color: '#4d6bfe', fontSize: 22 }} />
-            AI 内容工厂
-          </div>
+      {/* ══ 顶栏 ══ */}
+      <Header style={{
+        height: 56, lineHeight: '56px', background: '#fff',
+        borderBottom: '1px solid #f0f0f0', padding: '0 20px',
+        display: 'flex', alignItems: 'center', gap: 28, flexShrink: 0,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 16, fontWeight: 800 }}>
+          <ThunderboltOutlined style={{ color: '#4d6bfe', fontSize: 20 }} />
+          AI 内容工厂
+        </div>
 
-          <div style={{ marginBottom: 20 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>
-              <SettingOutlined /> DeepSeek API Key
+        <Segmented
+          value={leftMode}
+          onChange={v => setLeftMode(v as 'hot' | 'idea')}
+          options={[
+            { value: 'hot', label: '🔥 热榜' },
+            { value: 'idea', label: '💡 选题灵感' },
+          ]}
+        />
+
+        {leftMode === 'hot' && (
+          <Segmented
+            value={platform}
+            onChange={v => setPlatform(v as Platform)}
+            options={PLATFORMS.map(p => ({ value: p, label: PLATFORM_LABEL[p] }))}
+          />
+        )}
+
+        <div style={{ flex: 1 }} />
+
+        <Space size={8}>
+          <span style={{ fontSize: 12, color: '#999' }}>
+            {model === 'qwen4-max' ? 'Qwen4 Max' : 'DeepSeek Flash'} · {style}
+          </span>
+          {leftMode === 'hot' && (
+            <Button icon={<ReloadOutlined />} size="small" onClick={refreshTopics} loading={loadingTopics}>
+              刷新
+            </Button>
+          )}
+          <Tooltip title="设置">
+            <Button
+              icon={<SettingOutlined />}
+              size="small"
+              onClick={() => setSettingsOpen(true)}
+            />
+          </Tooltip>
+        </Space>
+      </Header>
+
+      <Content style={{ display: 'flex', flex: 1, overflow: 'hidden', background: '#fafafa' }}>
+        {/* ══ 左：热点列表 ══ */}
+        <div style={{
+          width: 360, flexShrink: 0, borderRight: '1px solid #f0f0f0',
+          background: '#fff', display: 'flex', flexDirection: 'column',
+        }}>
+          {leftMode === 'hot' ? (<>
+          <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: platform === '头条' ? 10 : 0 }}>
+              <span style={{ fontWeight: 700, fontSize: 15 }}>{platformTitle}</span>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {filteredTopics.length > 0 && <Badge count={filteredTopics.length} color="#ff4757" />}
+              </span>
             </div>
-            <Input.Password
-              value={apiKey}
-              onChange={e => setApiKey(e.target.value)}
-              placeholder="sk-..."
-              size="small"
-              style={{ fontSize: 12 }}
-            />
+            {platform === '头条' && (
+              <Segmented
+                block
+                size="small"
+                value={category}
+                onChange={v => { setCategory(v as string); setSelectedTopic(null); setArticle(null) }}
+                options={[
+                  { value: '全部', label: '全部' },
+                  { value: '娱乐', label: '🎬 娱乐' },
+                ]}
+              />
+            )}
           </div>
 
-          <div style={{ marginBottom: 20 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>AI 模型</div>
-            <Select
-              value={model}
-              onChange={v => setModel(v)}
-              size="small"
-              style={{ width: '100%' }}
-              options={[
-                { value: 'claude-opus-5-5', label: '🧠 DeepSeek-V3（推荐）' },
-                { value: 'claude-sonnet-5-5', label: '🚀 DeepSeek-R1（推理）' },
-              ]}
-            />
-          </div>
-
-          <div style={{ marginBottom: 20 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>写作风格</div>
-            <Select
-              value={style}
-              onChange={v => setStyle(v)}
-              size="small"
-              style={{ width: '100%' }}
-              options={[
-                { value: '深度调查', label: '🔍 深度调查' },
-                { value: '热点快评', label: '⚡ 热点快评' },
-                { value: '民生叙事', label: '👤 民生叙事' },
-                { value: '数据解读', label: '📊 数据解读' },
-                { value: '轻松科普', label: '😄 轻松科普' },
-              ]}
-            />
-          </div>
-
-          <Button type="primary" block onClick={saveSettings} size="small">
-            保存设置
-          </Button>
-
-          <Divider />
-
-          {/* 分类筛选 */}
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>
-              <StarOutlined /> 话题分类
-            </div>
-            <Segmented
-              block
-              size="small"
-              value={category}
-              onChange={v => { setCategory(v as string); setSelectedTopic(null); setArticle(null) }}
-              options={[
-                { value: '全部', label: '全部' },
-                { value: '娱乐', label: '🎬 娱乐' },
-              ]}
-            />
-          </div>
-
-          {/* 一键娱乐写稿 */}
-          {category === '娱乐' && (
+          {/* 一键娱乐写稿（头条 + 娱乐） */}
+          {platform === '头条' && category === '娱乐' && (
             <div style={{
+              margin: '10px 12px 0',
               background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-              borderRadius: 8, padding: 12, marginBottom: 12,
+              borderRadius: 10, padding: 12,
             }}>
-              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)', marginBottom: 4 }}>
+              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.8)', marginBottom: 4 }}>
                 🎯 热度最高娱乐话题
               </div>
-              <div style={{ fontSize: 13, color: '#fff', fontWeight: 600, marginBottom: 8, lineHeight: 1.4 }}>
+              <div style={{
+                fontSize: 13, color: '#fff', fontWeight: 600, marginBottom: 8, lineHeight: 1.4,
+                display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+              }}>
                 {topEntertainment ? topEntertainment.title : '未找到娱乐热点'}
               </div>
               <Button
-                type="primary"
-                block
-                size="small"
-                icon={<RocketOutlined />}
+                block size="small" icon={<RocketOutlined />}
                 onClick={autoGenerateEntertainment}
                 loading={generating}
                 disabled={!topEntertainment}
@@ -335,104 +459,6 @@ export default function App() {
             </div>
           )}
 
-          {/* 定时写稿 */}
-          <Divider />
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>
-              <ClockCircleOutlined /> 定时写稿
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-              <span style={{ fontSize: 12, color: '#666' }}>启用定时</span>
-              <Switch
-                size="small"
-                checked={scheduleEnabled}
-                onChange={v => { setScheduleEnabled(v); localStorage.setItem('cf_schedule_enabled', String(v)) }}
-              />
-            </div>
-            {scheduleEnabled && (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: 12, color: '#666' }}>执行时间</span>
-                  <TimePicker
-                    size="small"
-                    value={dayjs(scheduleTime, 'HH:mm')}
-                    format="HH:mm"
-                    minuteStep={5}
-                    onChange={(v: Dayjs | null) => {
-                      if (v) { setScheduleTime(v.format('HH:mm')); localStorage.setItem('cf_schedule_time', v.format('HH:mm')) }
-                    }}
-                    style={{ width: 100 }}
-                  />
-                </div>
-                <div style={{
-                  background: '#f6ffed', borderRadius: 6, padding: '6px 10px',
-                  fontSize: 11, color: '#52c41a', marginBottom: 4
-                }}>
-                  ⏰ 每天 {scheduleTime} 自动写娱乐热稿
-                </div>
-              </>
-            )}
-          </div>
-
-          <Divider />
-
-          {/* 自定义话题 */}
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>
-              <EditOutlined /> 自定义话题
-            </div>
-            <Input.TextArea
-              value={customTopic}
-              onChange={e => setCustomTopic(e.target.value)}
-              placeholder="输入想写的话题..."
-              rows={2}
-              size="small"
-              style={{ fontSize: 13 }}
-            />
-            <Button
-              type="dashed"
-              block
-              size="small"
-              onClick={generateFromCustom}
-              disabled={!customTopic.trim() || !apiKey}
-              style={{ marginTop: 8 }}
-            >
-              直接写稿
-            </Button>
-          </div>
-
-          <Divider />
-
-          <div style={{ fontSize: 12, color: '#bbb' }}>
-            <BookOutlined /> 历史文章功能即将上线
-          </div>
-        </div>
-      </Sider>
-
-      {/* ── 主内容区 ── */}
-      <Content style={{ display: 'flex', background: '#fafafa', overflow: 'hidden' }}>
-        {/* 左侧：热点列表 */}
-        <div style={{ width: 360, borderRight: '1px solid #f0f0f0', background: '#fff', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ padding: '16px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontWeight: 700, fontSize: 15 }}>
-              <FireOutlined style={{ color: '#ff4757', marginRight: 6 }} />
-              {category === '娱乐' ? '🎬 娱乐热点' : '实时热点'}
-            </span>
-            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              {category === '娱乐' && (
-                <Tag color="purple" style={{ margin: 0 }}>{filteredTopics.length}条</Tag>
-              )}
-              <Button
-                icon={<ReloadOutlined />}
-                size="small"
-                onClick={refreshTopics}
-                loading={loadingTopics}
-              >
-                刷新
-              </Button>
-            </span>
-          </div>
-
           <div style={{ flex: 1, overflow: 'auto' }}>
             <HotTopicPanel
               topics={filteredTopics}
@@ -442,19 +468,166 @@ export default function App() {
               onRefresh={refreshTopics}
             />
           </div>
+          </>) : (
+            <TopicIdeaPanel
+              keyword={keyword}
+              onKeywordChange={setKeyword}
+              onSearch={runIdeaSearch}
+              loading={ideaLoading}
+              searched={ideaSearched}
+              suggestions={ideaSuggestions}
+              platformHits={ideaHits}
+              recent={recentKeywords}
+              selectedTopic={selectedTopic}
+              onSelect={selectTopic}
+              recommendations={recommendations}
+              recIndex={recIndex}
+              recLoading={recLoading}
+              onNextRecommendation={nextRecommendation}
+              onUseRecommendation={useRecommendation}
+            />
+          )}
         </div>
 
-        {/* 右侧：创作区 */}
-        <div style={{ flex: 1, overflow: 'auto', padding: 24 }}>
-          <ArticlePanel
-            selectedTopic={selectedTopic}
-            article={article}
-            generating={generating}
-            onGenerate={generateFromSelected}
-            onRegenerate={regenerate}
-          />
+        {/* ══ 右：创作区 ══ */}
+        <div style={{ flex: 1, overflow: 'auto' }}>
+          <div className="article-shell">
+            <ArticlePanel
+              selectedTopic={selectedTopic}
+              article={article}
+              generating={generating}
+              onGenerate={generateFromSelected}
+              onRegenerate={regenerate}
+              review={review}
+              reviewing={reviewing}
+              onReview={() => { if (article) runReview(article) }}
+            />
+          </div>
         </div>
       </Content>
+
+      {/* ══ 设置抽屉 ══ */}
+      <Drawer
+        title={<span><SettingOutlined /> 设置</span>}
+        width={340}
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      >
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>本地网关 Token</div>
+          <Input.Password
+            value={apiKey}
+            onChange={e => setApiKey(e.target.value)}
+            placeholder="magpie"
+            size="small"
+          />
+          <div style={{ fontSize: 11, color: '#bbb', marginTop: 4 }}>默认 magpie，走本地百炼网关</div>
+        </div>
+
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>AI 模型</div>
+          <Select
+            value={model}
+            onChange={v => setModel(v)}
+            size="small"
+            style={{ width: '100%' }}
+            options={[
+              { value: 'deepseek-flash', label: '⚡ DeepSeek V4.1 Flash（推荐）' },
+              { value: 'qwen4-max', label: '🧠 Qwen4 Max（最强）' },
+            ]}
+          />
+        </div>
+
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>写作风格</div>
+          <Select
+            value={style}
+            onChange={v => setStyle(v)}
+            size="small"
+            style={{ width: '100%' }}
+            options={[
+              { value: '深度调查', label: '🔍 深度调查' },
+              { value: '热点快评', label: '⚡ 热点快评' },
+              { value: '民生叙事', label: '👤 民生叙事' },
+              { value: '数据解读', label: '📊 数据解读' },
+              { value: '轻松科普', label: '😄 轻松科普' },
+            ]}
+          />
+        </div>
+
+        <Button type="primary" block onClick={() => { saveSettings(); setSettingsOpen(false) }} size="small">
+          保存设置
+        </Button>
+
+        <Divider />
+
+        {/* 定时写稿 */}
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10, color: '#999' }}>
+            <ClockCircleOutlined /> 定时写稿
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <span style={{ fontSize: 12, color: '#666' }}>每天自动写娱乐热稿</span>
+            <Switch
+              size="small"
+              checked={scheduleEnabled}
+              onChange={v => { setScheduleEnabled(v); localStorage.setItem('cf_schedule_enabled', String(v)) }}
+            />
+          </div>
+          {scheduleEnabled && (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <span style={{ fontSize: 12, color: '#666' }}>执行时间</span>
+                <TimePicker
+                  size="small"
+                  value={dayjs(scheduleTime, 'HH:mm')}
+                  format="HH:mm"
+                  minuteStep={5}
+                  onChange={(v: Dayjs | null) => {
+                    if (v) { setScheduleTime(v.format('HH:mm')); localStorage.setItem('cf_schedule_time', v.format('HH:mm')) }
+                  }}
+                  style={{ width: 100 }}
+                />
+              </div>
+              <div style={{ background: '#f6ffed', borderRadius: 6, padding: '6px 10px', fontSize: 11, color: '#52c41a' }}>
+                ⏰ 每天 {scheduleTime} 自动写娱乐热稿
+              </div>
+            </>
+          )}
+        </div>
+
+        <Divider />
+
+        {/* 自定义话题 */}
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>
+            <EditOutlined /> 自定义话题
+          </div>
+          <Input.TextArea
+            value={customTopic}
+            onChange={e => setCustomTopic(e.target.value)}
+            placeholder="输入想写的话题..."
+            rows={3}
+            size="small"
+            style={{ fontSize: 13 }}
+          />
+          <Button
+            type="dashed"
+            block
+            size="small"
+            onClick={generateFromCustom}
+            disabled={!customTopic.trim() || !apiKey}
+            style={{ marginTop: 8 }}
+          >
+            直接写稿
+          </Button>
+        </div>
+
+        <Divider />
+        <div style={{ fontSize: 12, color: '#bbb' }}>
+          <BookOutlined /> 历史文章功能即将上线
+        </div>
+      </Drawer>
     </Layout>
   )
 }

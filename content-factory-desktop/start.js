@@ -79,6 +79,74 @@ function startServer() {
       return;
     }
 
+    // ── API 代理：百度搜索联想 ──
+    if (reqUrl.startsWith('/api/baidu')) {
+      const target = reqUrl.replace('/api/baidu', '');
+      proxyRequest('www.baidu.com', target, { 'Referer': 'https://www.baidu.com/' }, res);
+      return;
+    }
+
+    // ── API 代理：B站搜索联想 ──
+    if (reqUrl.startsWith('/api/bili-suggest')) {
+      const target = reqUrl.replace('/api/bili-suggest', '');
+      proxyRequest('s.search.bilibili.com', target, { 'Referer': 'https://search.bilibili.com/' }, res);
+      return;
+    }
+
+    // ── API 代理：本地 magpie 网关（百炼 Token Plan）──
+    if (reqUrl.startsWith('/api/llm')) {
+      const target = reqUrl.replace('/api/llm', '');
+      let body = '';
+      req.on('data', (chunk) => body += chunk);
+      req.on('end', () => {
+        const proxy = http.request({
+          hostname: '127.0.0.1',
+          port: 3425,
+          path: '/v1' + target,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': req.headers['authorization'] || 'Bearer magpie',
+            'Content-Length': Buffer.byteLength(body),
+          },
+        }, (pres) => {
+          let out = '';
+          pres.on('data', (chunk) => out += chunk);
+          pres.on('end', () => {
+            res.writeHead(pres.statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+            res.end(out);
+          });
+        });
+        proxy.on('error', (e) => {
+          res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: { message: '本地网关未运行（' + e.code + '），请先启动 magpie' } }));
+        });
+        proxy.end(body);
+      });
+      return;
+    }
+
+    // ── API 代理：抖音热榜 ──
+    if (reqUrl.startsWith('/api/douyin')) {
+      const target = reqUrl.replace('/api/douyin', '');
+      proxyRequest('www.iesdouyin.com', target, { 'Referer': 'https://www.douyin.com/' }, res);
+      return;
+    }
+
+    // ── API 代理：知乎热榜 ──
+    if (reqUrl.startsWith('/api/zhihu')) {
+      const target = reqUrl.replace('/api/zhihu', '');
+      proxyRequest('api.zhihu.com', target, { 'Referer': 'https://www.zhihu.com/hot' }, res);
+      return;
+    }
+
+    // ── API 代理：B站热搜 ──
+    if (reqUrl.startsWith('/api/bilibili')) {
+      const target = reqUrl.replace('/api/bilibili', '');
+      proxyRequest('app.bilibili.com', target, { 'Referer': 'https://www.bilibili.com/' }, res);
+      return;
+    }
+
     // ── 静态文件 ──
     let fp = path.join(DIST, reqUrl.split('?')[0]);
     if (fp.endsWith('/')) fp = path.join(fp, 'index.html');
@@ -93,8 +161,10 @@ function startServer() {
     }
   });
 
+  let retried = false;
   server.on('error', (e) => {
-    if (e.code === 'EADDRINUSE') {
+    if (e.code === 'EADDRINUSE' && !retried) {
+      retried = true;
       console.log(`端口 ${PORT} 被占用，正在关闭旧实例...`);
       // 自动杀掉占端口的进程
       const { execSync } = require('child_process');

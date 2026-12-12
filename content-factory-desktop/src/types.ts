@@ -4,6 +4,7 @@ export interface HotTopic {
   hotValue: number
   url: string
   source: string
+  platform?: '头条' | '微博' | '抖音' | '知乎' | 'B站'
 }
 
 /** 文章 */
@@ -27,4 +28,4 @@ export interface Article {
 export type WritingStyle = '深度调查' | '热点快评' | '民生叙事' | '数据解读' | '轻松科普'
 
 /** 模型选择 */
-export type ModelChoice = 'claude-opus-5-5' | 'claude-sonnet-5-5'
+export type ModelChoice = 'qwen4-max' | 'deepseek-flash'
