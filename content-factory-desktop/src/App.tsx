@@ -161,10 +161,8 @@ export default function App() {
     setLoadingTopics(false)
   }, [])
 
-  // 切换平台自动加载
+  // 切换平台自动加载（保留已生成的文章，只刷新列表）
   useEffect(() => {
-    setSelectedTopic(null)
-    setArticle(null)
     setCategory('全部')
     loadTopics(platform)
     // eslint-disable-next-line react-hooks/exhaustive-deps
