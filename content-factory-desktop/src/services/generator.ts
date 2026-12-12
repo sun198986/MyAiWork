@@ -16,7 +16,13 @@ const SYSTEM_PROMPT = `你是一位资深内容创作者，擅长为今日头条
 1. 第一行用 "# 标题" 给出标题（15字以内，有冲击力）
 2. 正文用 Markdown 格式
 3. 适当使用小标题分段
-4. 结尾有总结性金句`
+4. 结尾有总结性金句
+
+## 事实底线（必须遵守）
+- 不得编造新闻事件、数据、人物、机构、时间、论文或采访。
+- 无法核实的具体细节，改用泛化表述，或明确标注为个人观点/假设。
+- 禁止虚构“朋友、同事、内部人士”的经历来冒充事实。
+- 引用公开事件、研究或数据时尽量写明来源；不确定就不要写具体数字。`
 
 const STYLE_GUIDE: Record<WritingStyle, string> = {
   '深度调查': '以记者调查视角，层层深入，引用数据，揭露问题本质。开头设置悬念，中间层层递进，结尾有力。字数1500-2500。',
@@ -26,7 +32,7 @@ const STYLE_GUIDE: Record<WritingStyle, string> = {
   '轻松科普': '通俗易懂，幽默风趣，用大白话讲专业知识。像朋友聊天一样娓娓道来。字数800-1500。',
 }
 
-const MODEL_MAP: Record<ModelChoice, string> = {
+export const MODEL_MAP: Record<ModelChoice, string> = {
   'qwen4-max': 'bailian-token-plan/qwen4-max[1m]',
   'deepseek-flash': 'bailian-token-plan/deepseek-v4.1-flash[1m]',
 }

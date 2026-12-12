@@ -16,6 +16,8 @@ import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
 import { searchTopicIdeas } from './services/topicIdeas'
 import { recommendTopics } from './services/recommend'
 import type { Recommendation } from './services/recommend'
+import { reviewArticle } from './services/review'
+import type { ArticleReview } from './services/review'
 import type { Platform } from './services/hotTopics'
 import { generateArticle } from './services/generator'
 import type { HotTopic, Article, WritingStyle, ModelChoice } from './types'
@@ -58,6 +60,11 @@ export default function App() {
   const [article, setArticle] = useState<Article | null>(null)
   const [generating, setGenerating] = useState(false)
   const [customTopic, setCustomTopic] = useState('')
+
+  // ── 发布前检查 ──
+  const [review, setReview] = useState<ArticleReview | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const reviewSeq = useRef(0)
 
   // ── 分类筛选（仅头条） ──
   const [category, setCategory] = useState<string>('全部')
@@ -240,8 +247,11 @@ export default function App() {
 
   // 选中话题
   const selectTopic = useCallback((topic: HotTopic) => {
+    reviewSeq.current++
     setSelectedTopic(topic)
     setArticle(null)
+    setReview(null)
+    setReviewing(false)
   }, [])
 
   // 推荐选题：换一个 / 采用
@@ -254,23 +264,48 @@ export default function App() {
     message.success(`已采用推荐选题：${topic.title}`)
   }, [selectTopic])
 
+  // 发布前检查：查重 + 法律风险 + 事实风险 + 可发表性
+  const runReview = useCallback(async (art: Article) => {
+    const seq = ++reviewSeq.current
+    setReviewing(true)
+    setReview(null)
+    try {
+      const result = await reviewArticle(art, model, apiKey)
+      if (reviewSeq.current === seq) {
+        setReview(result)
+        if (result.source === 'local') message.warning('AI 审核暂不可用，已切换为本地规则预检')
+      }
+    } catch (err: any) {
+      if (reviewSeq.current === seq) message.error(`发布检查失败：${err?.message || '未知错误'}`)
+    } finally {
+      if (reviewSeq.current === seq) setReviewing(false)
+    }
+  }, [model, apiKey])
+
   // 生成文章
   const doGenerate = useCallback(async (topicText: string, source: string, hotValue: number) => {
     if (!apiKey) {
       message.error('请先设置网关 Token')
       return
     }
+    reviewSeq.current++
+    setReview(null)
+    setReviewing(false)
     setGenerating(true)
     setArticle(null)
     try {
       const result = await generateArticle(topicText, style, hotValue, source, model, apiKey)
       if (result.error) message.error(result.error)
-      else { setArticle(result); message.success('文章生成完成！') }
+      else {
+        setArticle(result)
+        message.success('文章生成完成！正在做发布前检查...')
+        runReview(result)
+      }
     } catch (err: any) {
       message.error(err.message || '生成失败')
     }
     setGenerating(false)
-  }, [apiKey, style, model])
+  }, [apiKey, style, model, runReview])
 
   const generateFromSelected = () => {
     if (selectedTopic) doGenerate(selectedTopic.title, selectedTopic.source, selectedTopic.hotValue)
@@ -291,18 +326,25 @@ export default function App() {
     if (!apiKey) { message.error('请先设置网关 Token'); return }
     if (!topEntertainment) { message.warning('未找到娱乐相关热点'); return }
     const t = topEntertainment
+    reviewSeq.current++
+    setReview(null)
+    setReviewing(false)
     setSelectedTopic(t)
     setGenerating(true)
     setArticle(null)
     try {
       const result = await generateArticle(t.title, style, t.hotValue, t.source, model, apiKey)
       if (result.error) message.error(result.error)
-      else { setArticle(result); message.success(`娱乐热稿生成完成：「${result.title}」`) }
+      else {
+        setArticle(result)
+        message.success(`娱乐热稿生成完成：「${result.title}」，正在做发布前检查...`)
+        runReview(result)
+      }
     } catch (err: any) {
       message.error(err.message || '生成失败')
     }
     setGenerating(false)
-  }, [apiKey, style, model, topEntertainment])
+  }, [apiKey, style, model, topEntertainment, runReview])
 
   const regenerate = () => {
     if (article) doGenerate(article.topic, article.source, article.hotValue)
@@ -456,6 +498,9 @@ export default function App() {
               generating={generating}
               onGenerate={generateFromSelected}
               onRegenerate={regenerate}
+              review={review}
+              reviewing={reviewing}
+              onReview={() => { if (article) runReview(article) }}
             />
           </div>
         </div>
