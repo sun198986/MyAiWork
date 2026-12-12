@@ -25,7 +25,7 @@ export function ArticlePanel({ selectedTopic, article, generating, onGenerate, o
           <div>
             <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: '#333' }}>欢迎使用 AI 内容工厂</div>
             <div style={{ color: '#999', fontSize: 13, lineHeight: 1.8 }}>
-              1. 顶部切换平台，选择热点话题<br />
+              1. 顶部切换平台选择热点，或点「💡 选题灵感」输入关键词<br />
               2. 右上角 ⚙ 设置模型与 Token<br />
               3. 选中话题，点击「生成文章」
             </div>
@@ -67,7 +67,9 @@ export function ArticlePanel({ selectedTopic, article, generating, onGenerate, o
           </div>
           <Space size={4}>
             <Tag color="red">{selectedTopic.source}</Tag>
-            <Tag>{selectedTopic.hotValue > 10000 ? `${(selectedTopic.hotValue / 10000).toFixed(0)}万` : selectedTopic.hotValue}</Tag>
+            {selectedTopic.hotValue > 0 && (
+              <Tag>{selectedTopic.hotValue > 10000 ? `${(selectedTopic.hotValue / 10000).toFixed(0)}万` : selectedTopic.hotValue}</Tag>
+            )}
           </Space>
           <div style={{ marginTop: 20 }}>
             <Button

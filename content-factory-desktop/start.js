@@ -79,6 +79,20 @@ function startServer() {
       return;
     }
 
+    // ── API 代理：百度搜索联想 ──
+    if (reqUrl.startsWith('/api/baidu')) {
+      const target = reqUrl.replace('/api/baidu', '');
+      proxyRequest('www.baidu.com', target, { 'Referer': 'https://www.baidu.com/' }, res);
+      return;
+    }
+
+    // ── API 代理：B站搜索联想 ──
+    if (reqUrl.startsWith('/api/bili-suggest')) {
+      const target = reqUrl.replace('/api/bili-suggest', '');
+      proxyRequest('s.search.bilibili.com', target, { 'Referer': 'https://search.bilibili.com/' }, res);
+      return;
+    }
+
     // ── API 代理：本地 magpie 网关（百炼 Token Plan）──
     if (reqUrl.startsWith('/api/llm')) {
       const target = reqUrl.replace('/api/llm', '');

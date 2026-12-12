@@ -10,8 +10,10 @@ import {
 } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
 import { HotTopicPanel } from './components/HotTopicPanel'
+import { TopicIdeaPanel } from './components/TopicIdeaPanel'
 import { ArticlePanel } from './components/ArticlePanel'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
+import { searchTopicIdeas } from './services/topicIdeas'
 import type { Platform } from './services/hotTopics'
 import { generateArticle } from './services/generator'
 import type { HotTopic, Article, WritingStyle, ModelChoice } from './types'
@@ -71,6 +73,22 @@ export default function App() {
 
   // ── 分类筛选（仅头条） ──
   const [category, setCategory] = useState<string>('全部')
+
+  // ── 选题灵感 ──
+  const [leftMode, setLeftMode] = useState<'hot' | 'idea'>('hot')
+  const [keyword, setKeyword] = useState('')
+  const [ideaLoading, setIdeaLoading] = useState(false)
+  const [ideaSearched, setIdeaSearched] = useState(false)
+  const [ideaSuggestions, setIdeaSuggestions] = useState<HotTopic[]>([])
+  const [ideaHits, setIdeaHits] = useState<HotTopic[]>([])
+  const [recentKeywords, setRecentKeywords] = useState<string[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('cf_idea_recent') || '[]')
+      return Array.isArray(raw) ? raw : []
+    } catch {
+      return []
+    }
+  })
 
   // 根据分类筛选话题
   const filteredTopics = useMemo(() => {
@@ -180,6 +198,35 @@ export default function App() {
   // 手动刷新
   const refreshTopics = useCallback(() => loadTopics(platform), [loadTopics, platform])
 
+  // 选题灵感：关键词 → 搜索联想 + 平台热榜命中
+  const runIdeaSearch = useCallback(async (kwArg?: string) => {
+    const kw = (kwArg ?? keyword).trim()
+    if (!kw) {
+      message.warning('请输入关键词')
+      return
+    }
+    setKeyword(kw)
+    setLeftMode('idea')
+    setIdeaLoading(true)
+    setIdeaSearched(true)
+    try {
+      const res = await searchTopicIdeas(kw)
+      setIdeaSuggestions(res.suggestions)
+      setIdeaHits(res.platformHits)
+      const total = res.suggestions.length + res.platformHits.length
+      if (total === 0) message.warning('没有找到相关联想，换个关键词试试')
+      else message.success(`找到 ${total} 条选题灵感`)
+      setRecentKeywords(prev => {
+        const next = [kw, ...prev.filter(x => x !== kw)].slice(0, 8)
+        localStorage.setItem('cf_idea_recent', JSON.stringify(next))
+        return next
+      })
+    } catch (err: any) {
+      message.error(err?.message || '联想获取失败，请检查网络')
+    }
+    setIdeaLoading(false)
+  }, [keyword])
+
   // 选中话题
   const selectTopic = useCallback((topic: HotTopic) => {
     setSelectedTopic(topic)
@@ -253,10 +300,21 @@ export default function App() {
         </div>
 
         <Segmented
-          value={platform}
-          onChange={v => setPlatform(v as Platform)}
-          options={PLATFORMS.map(p => ({ value: p, label: PLATFORM_LABEL[p] }))}
+          value={leftMode}
+          onChange={v => setLeftMode(v as 'hot' | 'idea')}
+          options={[
+            { value: 'hot', label: '🔥 热榜' },
+            { value: 'idea', label: '💡 选题灵感' },
+          ]}
         />
+
+        {leftMode === 'hot' && (
+          <Segmented
+            value={platform}
+            onChange={v => setPlatform(v as Platform)}
+            options={PLATFORMS.map(p => ({ value: p, label: PLATFORM_LABEL[p] }))}
+          />
+        )}
 
         <div style={{ flex: 1 }} />
 
@@ -264,9 +322,11 @@ export default function App() {
           <span style={{ fontSize: 12, color: '#999' }}>
             {model === 'qwen4-max' ? 'Qwen4 Max' : 'DeepSeek Flash'} · {style}
           </span>
-          <Button icon={<ReloadOutlined />} size="small" onClick={refreshTopics} loading={loadingTopics}>
-            刷新
-          </Button>
+          {leftMode === 'hot' && (
+            <Button icon={<ReloadOutlined />} size="small" onClick={refreshTopics} loading={loadingTopics}>
+              刷新
+            </Button>
+          )}
           <Tooltip title="设置">
             <Button
               icon={<SettingOutlined />}
@@ -283,6 +343,7 @@ export default function App() {
           width: 360, flexShrink: 0, borderRight: '1px solid #f0f0f0',
           background: '#fff', display: 'flex', flexDirection: 'column',
         }}>
+          {leftMode === 'hot' ? (<>
           <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: platform === '头条' ? 10 : 0 }}>
               <span style={{ fontWeight: 700, fontSize: 15 }}>{platformTitle}</span>
@@ -341,6 +402,20 @@ export default function App() {
               onRefresh={refreshTopics}
             />
           </div>
+          </>) : (
+            <TopicIdeaPanel
+              keyword={keyword}
+              onKeywordChange={setKeyword}
+              onSearch={runIdeaSearch}
+              loading={ideaLoading}
+              searched={ideaSearched}
+              suggestions={ideaSuggestions}
+              platformHits={ideaHits}
+              recent={recentKeywords}
+              selectedTopic={selectedTopic}
+              onSelect={selectTopic}
+            />
+          )}
         </div>
 
         {/* ══ 右：创作区 ══ */}

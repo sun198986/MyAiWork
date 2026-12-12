@@ -28,6 +28,18 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api\/weibo/, ''),
         headers: { 'Referer': 'https://weibo.com/' },
       },
+      '/api/baidu': {
+        target: 'https://www.baidu.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/baidu/, ''),
+        headers: { 'Referer': 'https://www.baidu.com/' },
+      },
+      '/api/bili-suggest': {
+        target: 'https://s.search.bilibili.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/bili-suggest/, ''),
+        headers: { 'Referer': 'https://search.bilibili.com/' },
+      },
       '/api/douyin': {
         target: 'https://www.iesdouyin.com',
         changeOrigin: true,
