@@ -14,9 +14,12 @@ import { TopicIdeaPanel } from './components/TopicIdeaPanel'
 import { ArticlePanel } from './components/ArticlePanel'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
 import { searchTopicIdeas } from './services/topicIdeas'
+import { recommendTopics } from './services/recommend'
+import type { Recommendation } from './services/recommend'
 import type { Platform } from './services/hotTopics'
 import { generateArticle } from './services/generator'
 import type { HotTopic, Article, WritingStyle, ModelChoice } from './types'
+import { ENTERTAINMENT_KW } from './constants'
 
 const { Header, Content } = Layout
 
@@ -27,21 +30,6 @@ const PLATFORM_LABEL: Record<Platform, string> = {
 const PLATFORM_ICON: Record<Platform, string> = {
   '头条': '🔥', '微博': '💬', '抖音': '🎵', '知乎': '📘', 'B站': '📺',
 }
-
-// 娱乐相关关键词
-const ENTERTAINMENT_KW = [
-  '明星', '演员', '歌手', '导演', '电影', '电视', '综艺', '音乐', '演唱会',
-  '恋情', '出轨', '分手', '结婚', '离婚', '绯闻', '八卦', '恋情',
-  '爆料', '曝光', '私生活', '前男友', '前女友', '恋情',
-  '选秀', '真人秀', '网剧', '新剧', '开播', '上映', '票房',
-  '红毯', '颁奖', '走秀', '代言', '写真', '杂志', '封面',
-  '直播', '网红', '主播', 'UP主', '博主',
-  '娱乐', '八卦', '娱乐圈', '艺人', '偶像', '男团', '女团',
-  '王菲', '谢霆锋', '刘晓庆', '范冰冰', '吴京', '周杰伦', '蔡徐坤', '肖战', '王一博',
-  '张艺兴', '杨幂', '赵丽颖', '刘德华', '成龙', '周星驰', '章子怡',
-  '奥运', '世界杯', 'NBA', '足球', '篮球', '电竞', '游戏',
-  '乒乓', '决赛', '夺冠', '金牌', '冠军', '王楚钦', '孙颖莎', '马龙',
-]
 
 export default function App() {
   // ── 设置 ──
@@ -89,6 +77,9 @@ export default function App() {
       return []
     }
   })
+  const [recommendations, setRecommendations] = useState<Recommendation[]>([])
+  const [recIndex, setRecIndex] = useState(0)
+  const [recLoading, setRecLoading] = useState(false)
 
   // 根据分类筛选话题
   const filteredTopics = useMemo(() => {
@@ -227,11 +218,41 @@ export default function App() {
     setIdeaLoading(false)
   }, [keyword])
 
+  // 进入「选题灵感」时自动推荐一个选题
+  useEffect(() => {
+    if (leftMode !== 'idea') return
+    let cancelled = false
+    setRecLoading(true)
+    recommendTopics()
+      .then(list => {
+        if (cancelled) return
+        setRecommendations(list)
+        setRecIndex(0)
+      })
+      .catch(() => {
+        if (!cancelled) message.error('推荐选题获取失败')
+      })
+      .finally(() => {
+        if (!cancelled) setRecLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [leftMode])
+
   // 选中话题
   const selectTopic = useCallback((topic: HotTopic) => {
     setSelectedTopic(topic)
     setArticle(null)
   }, [])
+
+  // 推荐选题：换一个 / 采用
+  const nextRecommendation = useCallback(() => {
+    setRecIndex(i => (recommendations.length ? (i + 1) % recommendations.length : 0))
+  }, [recommendations.length])
+
+  const useRecommendation = useCallback((topic: HotTopic) => {
+    selectTopic(topic)
+    message.success(`已采用推荐选题：${topic.title}`)
+  }, [selectTopic])
 
   // 生成文章
   const doGenerate = useCallback(async (topicText: string, source: string, hotValue: number) => {
@@ -414,6 +435,11 @@ export default function App() {
               recent={recentKeywords}
               selectedTopic={selectedTopic}
               onSelect={selectTopic}
+              recommendations={recommendations}
+              recIndex={recIndex}
+              recLoading={recLoading}
+              onNextRecommendation={nextRecommendation}
+              onUseRecommendation={useRecommendation}
             />
           )}
         </div>

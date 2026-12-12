@@ -1,7 +1,8 @@
-import { Input, Tag, Empty, Spin, Divider } from 'antd'
+import { Input, Tag, Empty, Spin, Divider, Button } from 'antd'
 import { ArrowRightOutlined } from '@ant-design/icons'
 import type { ReactNode } from 'react'
 import type { HotTopic } from '../types'
+import type { Recommendation } from '../services/recommend'
 
 interface Props {
   keyword: string
@@ -14,6 +15,11 @@ interface Props {
   recent: string[]
   selectedTopic: HotTopic | null
   onSelect: (topic: HotTopic) => void
+  recommendations: Recommendation[]
+  recIndex: number
+  recLoading: boolean
+  onNextRecommendation: () => void
+  onUseRecommendation: (topic: HotTopic) => void
 }
 
 const fmtHot = (v: number) => (v > 10000 ? `${(v / 10000).toFixed(0)}万` : String(v))
@@ -79,8 +85,10 @@ function Section({ title, hint, children }: { title: string; hint: string; child
 export function TopicIdeaPanel({
   keyword, onKeywordChange, onSearch, loading, searched,
   suggestions, platformHits, recent, selectedTopic, onSelect,
+  recommendations, recIndex, recLoading, onNextRecommendation, onUseRecommendation,
 }: Props) {
   const total = suggestions.length + platformHits.length
+  const recom = recommendations[recIndex] || recommendations[0] || null
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
@@ -113,6 +121,54 @@ export function TopicIdeaPanel({
             ))}
           </div>
         )}
+      </div>
+
+      {/* 系统推荐选题 */}
+      <div style={{ padding: '12px 16px 0' }}>
+        <div style={{
+          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+          borderRadius: 10, padding: '12px 14px',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.85)' }}>✨ 系统推荐选题</span>
+            {recommendations.length > 1 && (
+              <Button
+                type="text"
+                size="small"
+                onClick={onNextRecommendation}
+                style={{ color: 'rgba(255,255,255,0.9)', fontSize: 11, height: 'auto', padding: 0 }}
+              >
+                换一个
+              </Button>
+            )}
+          </div>
+          {recLoading ? (
+            <div style={{ color: 'rgba(255,255,255,0.9)', fontSize: 13, padding: '6px 0' }}>
+              正在为你挑选...
+            </div>
+          ) : recom ? (
+            <>
+              <div style={{ fontSize: 14, color: '#fff', fontWeight: 700, lineHeight: 1.4 }}>
+                {recom.topic.title}
+              </div>
+              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.78)', marginTop: 4 }}>
+                {recom.reason}
+              </div>
+              <Button
+                block
+                size="small"
+                onClick={() => onUseRecommendation(recom.topic)}
+                style={{ marginTop: 8, background: '#fff', color: '#764ba2', border: 'none', fontWeight: 700 }}
+              >
+                {selectedTopic?.title === recom.topic.title ? '✓ 已采用' : '采用这个选题'}
+              </Button>
+            </>
+          ) : (
+            <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12 }}>
+              暂无推荐，稍后再试
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 结果区 */}
