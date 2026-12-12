@@ -126,8 +126,10 @@ function startServer() {
     }
   });
 
+  let retried = false;
   server.on('error', (e) => {
-    if (e.code === 'EADDRINUSE') {
+    if (e.code === 'EADDRINUSE' && !retried) {
+      retried = true;
       console.log(`端口 ${PORT} 被占用，正在关闭旧实例...`);
       // 自动杀掉占端口的进程
       const { execSync } = require('child_process');
