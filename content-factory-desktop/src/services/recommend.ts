@@ -1,5 +1,5 @@
 import type { HotTopic } from '../types'
-import { ENTERTAINMENT_KW } from '../constants'
+import { ENTERTAINMENT_KW, TECH_KW } from '../constants'
 import {
   fetchToutiao, fetchWeibo, fetchDouyin, fetchZhihu, fetchBilibili,
 } from './hotTopics'
@@ -139,28 +139,36 @@ export async function recommendTopics(): Promise<Recommendation[]> {
     clusters.get(root)!.push(idx)
   })
 
-  const candidates: Recommendation[] = []
+  const candidates: (Recommendation & { tech: boolean })[] = []
   for (const idxs of clusters.values()) {
     const members = idxs.map(i => entries[i])
+    const techMembers = members.filter(m => TECH_KW.some(kw => m.topic.title.includes(kw)))
     const entMembers = members.filter(m => ENTERTAINMENT_KW.some(kw => m.topic.title.includes(kw)))
-    if (entMembers.length === 0) continue
+    if (techMembers.length === 0 && entMembers.length === 0) continue
 
+    const isTech = techMembers.length > 0
     const platforms = new Set(members.map(m => m.topic.platform).filter(Boolean))
     const bestRank = Math.max(...members.map(m => m.rankNorm))
-    const entScore = Math.max(...entMembers.map(m => entScoreOf(m.topic.title)))
-    const score = platforms.size * 5 + Math.min(members.length, 8) * 0.5 + bestRank * 2 + entScore
+    const entScore = entMembers.length > 0 ? Math.max(...entMembers.map(m => entScoreOf(m.topic.title))) : 0
+    // 科技话题额外加权；排序时科技候选整体排在娱乐候选之前
+    const score = platforms.size * 5 + Math.min(members.length, 8) * 0.5 + bestRank * 2 + entScore + (isTech ? 6 : 0)
 
-    // 代表话题：娱乐成员里热度最高的一条
-    const rep = entMembers.reduce((a, b) => (b.topic.hotValue > a.topic.hotValue ? b : a))
+    // 代表话题：科技事件取科技成员，否则取娱乐成员，选其中热度最高的一条
+    const pool = isTech ? techMembers : entMembers
+    const rep = pool.reduce((a, b) => (b.topic.hotValue > a.topic.hotValue ? b : a))
     const platName = rep.topic.platform ? `${rep.topic.platform}热榜` : '热榜'
     const hot = rep.topic.hotValue > 0 ? ` · 🔥 ${fmtHot(rep.topic.hotValue)}` : ''
+    const techLabel = isTech ? ' · 科技话题' : ''
     const reason = platforms.size >= 2
-      ? `${platName}${hot} · ${platforms.size} 个平台 ${members.length} 条相关讨论`
-      : `${platName}${hot} · 当前娱乐热度最高`
+      ? `${platName}${hot}${techLabel} · ${platforms.size} 个平台 ${members.length} 条相关讨论`
+      : `${platName}${hot}${techLabel} · 当前${isTech ? '科技' : '娱乐'}热度最高`
 
-    candidates.push({ topic: rep.topic, reason, score })
+    candidates.push({ topic: rep.topic, reason, score, tech: isTech })
   }
 
-  candidates.sort((a, b) => b.score - a.score)
-  return candidates.slice(0, 3)
+  const techCandidates = candidates.filter(c => c.tech).sort((a, b) => b.score - a.score)
+  const otherCandidates = candidates.filter(c => !c.tech).sort((a, b) => b.score - a.score)
+  return [...techCandidates, ...otherCandidates]
+    .slice(0, 3)
+    .map(({ topic, reason, score }) => ({ topic, reason, score }))
 }
