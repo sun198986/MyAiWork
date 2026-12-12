@@ -277,8 +277,11 @@ export default function App() {
   }
 
   const generateFromCustom = () => {
-    if (customTopic.trim()) {
-      doGenerate(customTopic.trim(), '自定义话题', 0)
+    const text = customTopic.trim()
+    if (text) {
+      // 自定义话题也要选中，右侧才会显示「创作中 / 文章」
+      setSelectedTopic({ title: text, hotValue: 0, url: '', source: '自定义话题' })
+      doGenerate(text, '自定义话题', 0)
       setSettingsOpen(false)
     }
   }
