@@ -27,4 +27,4 @@ export interface Article {
 export type WritingStyle = '深度调查' | '热点快评' | '民生叙事' | '数据解读' | '轻松科普'
 
 /** 模型选择 */
-export type ModelChoice = 'claude-opus-5-5' | 'claude-sonnet-5-5'
+export type ModelChoice = 'qwen-plus' | 'qwen-max'

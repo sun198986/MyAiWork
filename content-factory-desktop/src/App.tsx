@@ -33,7 +33,7 @@ export default function App() {
   // 设置
   const [apiKey, setApiKey] = useState(() => localStorage.getItem('cf_api_key') || 'sk-dc59c6ae551142f2b3ca1520c9abec5e')
   const [model, setModel] = useState<ModelChoice>(() =>
-    (localStorage.getItem('cf_model') as ModelChoice) || 'claude-opus-5-5'
+    (localStorage.getItem('cf_model') as ModelChoice) || 'qwen-plus'
   )
   const [style, setStyle] = useState<WritingStyle>(() =>
     (localStorage.getItem('cf_style') as WritingStyle) || '深度调查'
@@ -262,8 +262,8 @@ export default function App() {
               size="small"
               style={{ width: '100%' }}
               options={[
-                { value: 'claude-opus-5-5', label: '🧠 DeepSeek-V3（推荐）' },
-                { value: 'claude-sonnet-5-5', label: '🚀 DeepSeek-R1（推理）' },
+                { value: 'qwen-plus', label: '🚀 Qwen-Plus（推荐）' },
+                { value: 'qwen-max', label: '🧠 Qwen-Max（最强）' },
               ]}
             />
           </div>

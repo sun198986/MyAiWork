@@ -1,6 +1,6 @@
 import type { Article, WritingStyle, ModelChoice } from '../types'
 
-const DEEPSEEK_BASE = 'https://api.deepseek.com'
+const BAILIAN_BASE = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
 
 const SYSTEM_PROMPT = `你是一位资深内容创作者，擅长为今日头条、微信公众号等平台撰写高质量文章。
 
@@ -26,8 +26,8 @@ const STYLE_GUIDE: Record<WritingStyle, string> = {
 }
 
 const MODEL_MAP: Record<ModelChoice, string> = {
-  'claude-opus-5-5': 'deepseek-chat',
-  'claude-sonnet-5-5': 'deepseek-reasoner',
+  'qwen-plus': 'qwen-plus',
+  'qwen-max': 'qwen-max',
 }
 
 export async function generateArticle(
@@ -55,7 +55,7 @@ export async function generateArticle(
 请生成一篇完整的文章，用 Markdown 格式输出。`
 
   try {
-    const response = await fetch(`${DEEPSEEK_BASE}/chat/completions`, {
+    const response = await fetch(`${BAILIAN_BASE}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
