@@ -44,20 +44,30 @@ export async function generateArticle(
   source: string,
   model: ModelChoice,
   apiKey: string,
+  localCity?: string,
 ): Promise<Article> {
   if (!apiKey) {
-    return { title: topic, content: '', style, topic, source, hotValue, model, createdAt: '', error: '请先设置 API Key' }
+    return { title: topic, content: '', style, topic, source, hotValue, model, localCity, createdAt: '', error: '请先设置 API Key' }
   }
 
   const styleDesc = STYLE_GUIDE[style]
   const dsModel = MODEL_MAP[model]
+
+  const localGuide = localCity ? `
+
+【本地投稿要求】
+这是今日头条本地投稿活动，目标城市是「${localCity}」。请务必：
+- 从${localCity}本地人的视角切入，写出具体的地点、生活场景、通勤/消费/教育/医疗等本地细节
+- 不要写成全国通稿；标题和开头要有本地辨识度，让${localCity}读者觉得“这说的就是我”
+- 如果话题本身是全国性的，必须找到它与${localCity}的具体连接点，不要只做泛泛评论
+- 结尾单独列出 2-3 个可添加的同城话题标签，例如 #${localCity}身边事# #${localCity}生活#` : ''
 
   const prompt = `请就以下热点话题撰写一篇文章：
 
 【话题】${topic}
 【热度】${hotValue}
 【来源平台】${source}
-【风格要求】${styleDesc}
+【风格要求】${styleDesc}${localGuide}
 
 请生成一篇完整的文章，用 Markdown 格式输出。`
 
@@ -102,6 +112,7 @@ export async function generateArticle(
       source,
       hotValue,
       model: dsModel,
+      localCity,
       usage: {
         inputTokens: data.usage?.prompt_tokens || 0,
         outputTokens: data.usage?.completion_tokens || 0,
@@ -111,6 +122,7 @@ export async function generateArticle(
   } catch (err: any) {
     return {
       title: topic, content: '', style, topic, source, hotValue, model,
+      localCity,
       createdAt: '',
       error: err.message || '生成失败，请检查 API Key 和网络',
     }

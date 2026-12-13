@@ -6,18 +6,30 @@ import {
 import {
   FireOutlined, EditOutlined, SettingOutlined,
   ThunderboltOutlined, ReloadOutlined, BookOutlined,
-  RocketOutlined, ClockCircleOutlined,
+  RocketOutlined, ClockCircleOutlined, UserOutlined,
 } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
 import { HotTopicPanel } from './components/HotTopicPanel'
 import { TopicIdeaPanel } from './components/TopicIdeaPanel'
+import { LocalPanel } from './components/LocalPanel'
+import { ToutiaoAccountModal } from './components/ToutiaoAccountModal'
 import { ArticlePanel } from './components/ArticlePanel'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
+import { fetchLocalTopics } from './services/localFeed'
+import {
+  getPublishStatus, startToutiaoLogin, logoutToutiao, publishToToutiao,
+  markdownToPlain,
+} from './services/publisher'
+import type { PublishStatus } from './services/publisher'
 import { searchTopicIdeas } from './services/topicIdeas'
 import { recommendTopics } from './services/recommend'
 import type { Recommendation } from './services/recommend'
 import { reviewArticle } from './services/review'
 import type { ArticleReview } from './services/review'
+import { generateCover } from './services/cover'
+import type { CoverResult, CoverTemplate } from './services/cover'
+import { generateArticleImages } from './services/articleImages'
+import type { ArticleImage } from './services/articleImages'
 import type { Platform } from './services/hotTopics'
 import { generateArticle } from './services/generator'
 import type { HotTopic, Article, WritingStyle, ModelChoice } from './types'
@@ -70,7 +82,7 @@ export default function App() {
   const [category, setCategory] = useState<string>('全部')
 
   // ── 选题灵感 ──
-  const [leftMode, setLeftMode] = useState<'hot' | 'idea'>('hot')
+  const [leftMode, setLeftMode] = useState<'hot' | 'idea' | 'local'>('hot')
   const [keyword, setKeyword] = useState('')
   const [ideaLoading, setIdeaLoading] = useState(false)
   const [ideaSearched, setIdeaSearched] = useState(false)
@@ -87,6 +99,101 @@ export default function App() {
   const [recommendations, setRecommendations] = useState<Recommendation[]>([])
   const [recIndex, setRecIndex] = useState(0)
   const [recLoading, setRecLoading] = useState(false)
+
+  // ── 本地投稿 ──
+  const [city, setCity] = useState(() => localStorage.getItem('cf_local_city') || '')
+  const [localTopics, setLocalTopics] = useState<HotTopic[]>([])
+  const [localLoading, setLocalLoading] = useState(false)
+  const [localError, setLocalError] = useState('')
+  const localLoadedRef = useRef(false)
+
+  // ── 头条号发布 ──
+  const [publishStatus, setPublishStatus] = useState<PublishStatus | null>(null)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [accountLoading, setAccountLoading] = useState(false)
+  const [publishing, setPublishing] = useState(false)
+  const loginSuccessRef = useRef(false)
+
+  // ── 主题封面 ──
+  const [cover, setCover] = useState<CoverResult | null>(null)
+  const [coverLoading, setCoverLoading] = useState(false)
+  const [coverTemplate, setCoverTemplate] = useState<CoverTemplate>('auto')
+  const coverSeq = useRef(0)
+
+  const resetCover = useCallback(() => {
+    coverSeq.current++
+    setCover(null)
+    setCoverLoading(false)
+    setCoverTemplate('auto')
+  }, [])
+
+  const generateCoverFor = useCallback(async (
+    art: Article,
+    template: CoverTemplate = 'auto',
+    notify = true,
+  ): Promise<CoverResult | null> => {
+    const seq = ++coverSeq.current
+    setCoverLoading(true)
+    try {
+      const result = await generateCover({
+        title: art.title,
+        template,
+        city: art.localCity,
+        style: art.style,
+      })
+      if (coverSeq.current !== seq) return null
+      setCover(result)
+      return result
+    } catch (err: any) {
+      if (coverSeq.current === seq) {
+        if (notify) message.error(err?.message || '封面生成失败')
+        else console.warn('[封面] 自动生成失败:', err?.message || err)
+      }
+      return null
+    } finally {
+      if (coverSeq.current === seq) setCoverLoading(false)
+    }
+  }, [])
+
+  // ── 文章配图 ──
+  const [articleImages, setArticleImages] = useState<ArticleImage[]>([])
+  const [imagesLoading, setImagesLoading] = useState(false)
+  const imagesSeq = useRef(0)
+
+  const resetImages = useCallback(() => {
+    imagesSeq.current++
+    setArticleImages([])
+    setImagesLoading(false)
+  }, [])
+
+  const generateImagesFor = useCallback(async (
+    art: Article,
+    template: CoverTemplate = 'auto',
+    notify = true,
+  ): Promise<ArticleImage[] | null> => {
+    const seq = ++imagesSeq.current
+    setImagesLoading(true)
+    try {
+      const result = await generateArticleImages({
+        title: art.title,
+        content: art.content,
+        template,
+        city: art.localCity,
+        style: art.style,
+      })
+      if (imagesSeq.current !== seq) return null
+      setArticleImages(result.images)
+      return result.images
+    } catch (err: any) {
+      if (imagesSeq.current === seq) {
+        if (notify) message.error(err?.message || '配图生成失败')
+        else console.warn('[配图] 自动生成失败:', err?.message || err)
+      }
+      return null
+    } finally {
+      if (imagesSeq.current === seq) setImagesLoading(false)
+    }
+  }, [])
 
   // 根据分类筛选话题
   const filteredTopics = useMemo(() => {
@@ -140,6 +247,8 @@ export default function App() {
         const top = ents.reduce((a: HotTopic, b: HotTopic) => a.hotValue > b.hotValue ? a : b)
         setPlatform('头条')
         setSelectedTopic(top)
+        resetCover()
+        resetImages()
         setGenerating(true)
         setArticle(null)
         return generateArticle(top.title, style, top.hotValue, top.source, model, apiKey)
@@ -147,6 +256,8 @@ export default function App() {
         if (result && !result.error) {
           setArticle(result)
           message.success(`⏰ 定时写稿完成：「${result.title}」`)
+          void generateCoverFor(result, 'auto', false)
+          void generateImagesFor(result, 'auto', false)
         } else if (result?.error) {
           message.error(`定时写稿失败：${result.error}`)
         }
@@ -159,7 +270,7 @@ export default function App() {
     checkAndRun()
     const timer = setInterval(checkAndRun, 15_000)
     return () => clearInterval(timer)
-  }, [scheduleEnabled, scheduleTime, style, model, apiKey])
+  }, [scheduleEnabled, scheduleTime, style, model, apiKey, resetCover, resetImages, generateCoverFor, generateImagesFor])
 
   // ── 加载热点 ──
   const loadTopics = useCallback(async (p: Platform, silent = false) => {
@@ -252,7 +363,9 @@ export default function App() {
     setArticle(null)
     setReview(null)
     setReviewing(false)
-  }, [])
+    resetCover()
+    resetImages()
+  }, [resetCover, resetImages])
 
   // 推荐选题：换一个 / 采用
   const nextRecommendation = useCallback(() => {
@@ -263,6 +376,174 @@ export default function App() {
     selectTopic(topic)
     message.success(`已采用推荐选题：${topic.title}`)
   }, [selectTopic])
+
+  // ── 本地投稿：按城市抓取头条本地频道 ──
+  const loadLocalTopics = useCallback(async (targetCity?: string) => {
+    const wanted = (targetCity ?? city).trim()
+    setLocalLoading(true)
+    setLocalError('')
+    try {
+      const feed = await fetchLocalTopics(wanted || undefined)
+      setLocalTopics(feed.topics)
+      if (!wanted && feed.city) {
+        setCity(feed.city)
+        localStorage.setItem('cf_local_city', feed.city)
+      }
+      if (feed.topics.length === 0) {
+        setLocalError('没有抓到本地内容，换一个城市或稍后重试')
+      }
+    } catch (err: any) {
+      localLoadedRef.current = false
+      setLocalError(err?.message || '本地频道抓取失败')
+    } finally {
+      setLocalLoading(false)
+    }
+  }, [city])
+
+  const changeCity = useCallback((next: string) => {
+    setCity(next)
+    const trimmed = next.trim()
+    if (trimmed) localStorage.setItem('cf_local_city', trimmed)
+    // 城市变了，旧城市的列表先清空，避免标题显示新城市但内容还是旧城市
+    setLocalTopics([])
+    setLocalError('')
+    localLoadedRef.current = false
+  }, [])
+
+  // ── 头条号登录态 ──
+  const refreshPublishStatus = useCallback(async () => {
+    try {
+      setPublishStatus(await getPublishStatus())
+    } catch {
+      // 发布服务未启动时不影响主流程
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshPublishStatus()
+  }, [refreshPublishStatus])
+
+  useEffect(() => {
+    if (!accountOpen) return
+    const timer = setInterval(refreshPublishStatus, 2500)
+    return () => clearInterval(timer)
+  }, [accountOpen, refreshPublishStatus])
+
+  useEffect(() => {
+    if (publishStatus?.login.status === 'success' && !loginSuccessRef.current) {
+      loginSuccessRef.current = true
+      message.success('头条号登录成功')
+    }
+    if (publishStatus?.login.status === 'waiting') {
+      loginSuccessRef.current = false
+    }
+  }, [publishStatus])
+
+  const handleToutiaoLogin = useCallback(async () => {
+    setAccountOpen(true)
+    setAccountLoading(true)
+    try {
+      setPublishStatus(await startToutiaoLogin())
+      message.info('已打开登录窗口，请用今日头条 App 扫码')
+    } catch (err: any) {
+      message.error(err?.message || '打开登录窗口失败')
+    } finally {
+      setAccountLoading(false)
+    }
+  }, [])
+
+  const handleToutiaoLogout = useCallback(async () => {
+    setAccountLoading(true)
+    try {
+      setPublishStatus(await logoutToutiao())
+      message.success('已退出头条号')
+    } catch (err: any) {
+      message.error(err?.message || '退出登录失败')
+    } finally {
+      setAccountLoading(false)
+    }
+  }, [])
+
+  const handleGenerateCover = useCallback(async () => {
+    if (!article) return
+    const result = await generateCoverFor(article, coverTemplate, true)
+    if (result) message.success('主题封面已生成')
+  }, [article, coverTemplate, generateCoverFor])
+
+  const handleGenerateImages = useCallback(async () => {
+    if (!article) return
+    const result = await generateImagesFor(article, coverTemplate, true)
+    if (result) message.success(`已生成 ${result.length} 张正文配图`)
+  }, [article, coverTemplate, generateImagesFor])
+
+  const handleDownloadCover = useCallback(() => {
+    if (!cover || !article) return
+    const link = document.createElement('a')
+    link.href = cover.url
+    link.download = `${article.title.slice(0, 24)}-封面.png`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  }, [cover, article])
+
+  const handlePublish = useCallback(async () => {
+    if (!article) return
+    if (!publishStatus?.hasSession) {
+      setAccountOpen(true)
+      message.info('请先扫码登录头条号')
+      return
+    }
+    if ((!cover && coverLoading) || (!articleImages.length && imagesLoading)) {
+      message.info('封面或配图还在生成中，请稍候再发布')
+      return
+    }
+    setPublishing(true)
+    try {
+      let activeCover = cover
+      if (!activeCover) {
+        activeCover = await generateCoverFor(article, coverTemplate, false)
+        if (!activeCover) message.warning('封面自动生成失败，将继续不带封面发布')
+      }
+      let activeImages = articleImages
+      if (!activeImages.length) {
+        activeImages = (await generateImagesFor(article, coverTemplate, false)) || []
+        if (!activeImages.length) message.warning('配图自动生成失败，将继续只发布正文')
+      }
+      const body = markdownToPlain(article.content)
+      const publishBody = article.localCity && !body.includes('#')
+        ? `${body}\n\n#${article.localCity}身边事# #${article.localCity}生活#`
+        : body
+      const result = await publishToToutiao(
+        article.title,
+        publishBody,
+        activeCover?.path,
+        activeImages.map(img => ({
+          path: img.path,
+          anchor: img.anchor,
+          anchorType: img.anchorType,
+          caption: img.caption,
+        })),
+      )
+      const imageIncomplete = (result.imagesRequested || 0) > (result.imagesInserted || 0)
+      if (result.coverError || imageIncomplete || !result.filledTitle || !result.filledBody) {
+        message.warning(result.message)
+      } else {
+        message.success(result.message)
+      }
+      if (article.localCity) {
+        message.info(`本地投稿：请在发布页把「添加位置」选为${article.localCity}`)
+      }
+      refreshPublishStatus()
+    } catch (err: any) {
+      message.error(err?.message || '打开发布页失败')
+      if (String(err?.message || '').includes('登录')) {
+        setAccountOpen(true)
+        refreshPublishStatus()
+      }
+    } finally {
+      setPublishing(false)
+    }
+  }, [article, publishStatus, refreshPublishStatus, cover, coverLoading, coverTemplate, articleImages, imagesLoading, generateCoverFor, generateImagesFor])
 
   // 发布前检查：查重 + 法律风险 + 事实风险 + 可发表性
   const runReview = useCallback(async (art: Article) => {
@@ -283,7 +564,7 @@ export default function App() {
   }, [model, apiKey])
 
   // 生成文章
-  const doGenerate = useCallback(async (topicText: string, source: string, hotValue: number) => {
+  const doGenerate = useCallback(async (topicText: string, source: string, hotValue: number, localCity?: string) => {
     if (!apiKey) {
       message.error('请先设置网关 Token')
       return
@@ -291,24 +572,30 @@ export default function App() {
     reviewSeq.current++
     setReview(null)
     setReviewing(false)
+    resetCover()
+    resetImages()
     setGenerating(true)
     setArticle(null)
     try {
-      const result = await generateArticle(topicText, style, hotValue, source, model, apiKey)
+      const result = await generateArticle(topicText, style, hotValue, source, model, apiKey, localCity)
       if (result.error) message.error(result.error)
       else {
         setArticle(result)
         message.success('文章生成完成！正在做发布前检查...')
         runReview(result)
+        void generateCoverFor(result, 'auto', false)
+        void generateImagesFor(result, 'auto', false)
       }
     } catch (err: any) {
       message.error(err.message || '生成失败')
     }
     setGenerating(false)
-  }, [apiKey, style, model, runReview])
+  }, [apiKey, style, model, runReview, resetCover, resetImages, generateCoverFor, generateImagesFor])
 
   const generateFromSelected = () => {
-    if (selectedTopic) doGenerate(selectedTopic.title, selectedTopic.source, selectedTopic.hotValue)
+    if (selectedTopic) {
+      doGenerate(selectedTopic.title, selectedTopic.source, selectedTopic.hotValue, selectedTopic.localCity)
+    }
   }
 
   const generateFromCustom = () => {
@@ -321,6 +608,16 @@ export default function App() {
     }
   }
 
+  // 本地投稿：自定义本地话题
+  const generateFromLocalCustom = (text: string) => {
+    const trimmed = text.trim()
+    if (!trimmed) return
+    const localCity = city.trim() || undefined
+    const source = localCity ? `头条·${localCity}` : '头条·本地'
+    setSelectedTopic({ title: trimmed, hotValue: 0, url: '', source, platform: '头条', localCity })
+    doGenerate(trimmed, source, 0, localCity)
+  }
+
   // 一键娱乐写稿
   const autoGenerateEntertainment = useCallback(async () => {
     if (!apiKey) { message.error('请先设置网关 Token'); return }
@@ -330,6 +627,8 @@ export default function App() {
     setReview(null)
     setReviewing(false)
     setSelectedTopic(t)
+    resetCover()
+    resetImages()
     setGenerating(true)
     setArticle(null)
     try {
@@ -339,15 +638,17 @@ export default function App() {
         setArticle(result)
         message.success(`娱乐热稿生成完成：「${result.title}」，正在做发布前检查...`)
         runReview(result)
+        void generateCoverFor(result, 'auto', false)
+        void generateImagesFor(result, 'auto', false)
       }
     } catch (err: any) {
       message.error(err.message || '生成失败')
     }
     setGenerating(false)
-  }, [apiKey, style, model, topEntertainment, runReview])
+  }, [apiKey, style, model, topEntertainment, runReview, resetCover, resetImages, generateCoverFor, generateImagesFor])
 
   const regenerate = () => {
-    if (article) doGenerate(article.topic, article.source, article.hotValue)
+    if (article) doGenerate(article.topic, article.source, article.hotValue, article.localCity)
   }
 
   const platformTitle = platform === '头条' ? '🔥 实时热点' : `${PLATFORM_ICON[platform]} ${platform}热榜`
@@ -367,10 +668,18 @@ export default function App() {
 
         <Segmented
           value={leftMode}
-          onChange={v => setLeftMode(v as 'hot' | 'idea')}
+          onChange={v => {
+            const next = v as 'hot' | 'idea' | 'local'
+            setLeftMode(next)
+            if (next === 'local' && !localLoadedRef.current) {
+              localLoadedRef.current = true
+              loadLocalTopics(city || undefined)
+            }
+          }}
           options={[
             { value: 'hot', label: '🔥 热榜' },
             { value: 'idea', label: '💡 选题灵感' },
+            { value: 'local', label: '📍 本地投稿' },
           ]}
         />
 
@@ -393,6 +702,14 @@ export default function App() {
               刷新
             </Button>
           )}
+          <Button
+            size="small"
+            icon={<UserOutlined />}
+            onClick={() => setAccountOpen(true)}
+            style={publishStatus?.hasSession ? { color: '#52c41a', borderColor: '#b7eb8f' } : undefined}
+          >
+            {publishStatus?.hasSession ? '头条号已连接' : '绑定头条号'}
+          </Button>
           <Tooltip title="设置">
             <Button
               icon={<SettingOutlined />}
@@ -468,7 +785,7 @@ export default function App() {
               onRefresh={refreshTopics}
             />
           </div>
-          </>) : (
+          </>) : leftMode === 'idea' ? (
             <TopicIdeaPanel
               keyword={keyword}
               onKeywordChange={setKeyword}
@@ -486,6 +803,18 @@ export default function App() {
               onNextRecommendation={nextRecommendation}
               onUseRecommendation={useRecommendation}
             />
+          ) : (
+            <LocalPanel
+              city={city}
+              onCityChange={changeCity}
+              topics={localTopics}
+              loading={localLoading}
+              error={localError}
+              selectedTopic={selectedTopic}
+              onSelect={selectTopic}
+              onRefresh={() => loadLocalTopics(city || undefined)}
+              onCustomGenerate={generateFromLocalCustom}
+            />
           )}
         </div>
 
@@ -501,6 +830,19 @@ export default function App() {
               review={review}
               reviewing={reviewing}
               onReview={() => { if (article) runReview(article) }}
+              onPublish={handlePublish}
+              publishing={publishing}
+              publishReady={Boolean(publishStatus?.hasSession)}
+              cover={cover}
+              coverLoading={coverLoading}
+              coverTemplate={coverTemplate}
+              onCoverTemplateChange={setCoverTemplate}
+              onGenerateCover={handleGenerateCover}
+              onDownloadCover={handleDownloadCover}
+              onCoverInvalid={resetCover}
+              images={articleImages}
+              imagesLoading={imagesLoading}
+              onGenerateImages={handleGenerateImages}
             />
           </div>
         </div>
@@ -628,6 +970,16 @@ export default function App() {
           <BookOutlined /> 历史文章功能即将上线
         </div>
       </Drawer>
+
+      <ToutiaoAccountModal
+        open={accountOpen}
+        status={publishStatus}
+        loading={accountLoading}
+        onClose={() => setAccountOpen(false)}
+        onRefresh={refreshPublishStatus}
+        onLogin={handleToutiaoLogin}
+        onLogout={handleToutiaoLogout}
+      />
     </Layout>
   )
 }
