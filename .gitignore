@@ -20,3 +20,6 @@ content-factory/outputs/
 # OS
 .DS_Store
 Thumbs.db
+
+# 本机敏感数据（头条号登录态）
+toutiao-session.json

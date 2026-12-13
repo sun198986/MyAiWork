@@ -50,6 +50,156 @@ function proxyRequest(host, path, headers, res) {
   proxy.end();
 }
 
+// ── 头条本地频道 ──
+// 头条本地页是 SSR，需要先领一个 ttwid Cookie；城市通过 local_city_cache 指定。
+const LOCAL_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const localFeedCache = new Map();
+let ttwidCache = { value: '', expiresAt: 0 };
+
+function httpsJson(opts, body) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(opts, (res) => {
+      let out = '';
+      res.on('data', (chunk) => out += chunk);
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: out }));
+    });
+    req.on('error', reject);
+    req.setTimeout(15000, () => req.destroy(new Error('timeout')));
+    req.end(body);
+  });
+}
+
+async function getTtwid() {
+  if (ttwidCache.value && Date.now() < ttwidCache.expiresAt) return ttwidCache.value;
+  const body = JSON.stringify({
+    region: 'cn', aid: 1768, needFid: false, service: 'www.ixigua.com',
+    migrate_info: { ticket: '', source: 'node' },
+    cbUrlProtocol: 'https', union: true,
+  });
+  const r = await httpsJson({
+    hostname: 'ttwid.bytedance.com',
+    path: '/ttwid/union/register/',
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': LOCAL_UA,
+      'Content-Length': Buffer.byteLength(body),
+    },
+  }, body);
+  const cookies = r.headers['set-cookie'] || [];
+  const hit = cookies.find(c => c.startsWith('ttwid='));
+  if (!hit) throw new Error('ttwid 初始化失败');
+  const value = hit.split(';')[0];
+  ttwidCache = { value, expiresAt: Date.now() + 6 * 24 * 3600 * 1000 };
+  return value;
+}
+
+function parseLocalPage(html, fallbackCity) {
+  const titleMatch = html.match(/<title>([^<]*)<\/title>/);
+  const detectedCity = titleMatch
+    ? titleMatch[1].replace(/\s*-\s*今日头条.*$/, '').trim()
+    : '';
+  const city = detectedCity || fallbackCity || '本地';
+
+  const renderMatch = html.match(/<script[^>]*id="RENDER_DATA"[^>]*>([\s\S]*?)<\/script>/);
+  if (!renderMatch) throw new Error('头条本地页解析失败（可能触发了风控）');
+
+  let data;
+  try {
+    data = JSON.parse(decodeURIComponent(renderMatch[1]));
+  } catch {
+    throw new Error('头条本地页数据解析失败');
+  }
+
+  const list = data?.data?.initialFeedList || [];
+  const seen = new Set();
+  const items = [];
+  for (const item of list) {
+    const raw = String(item.title || item.content || '').replace(/\s+/g, ' ').trim();
+    if (!raw) continue;
+    let title;
+    if (item.cell_type === 0) {
+      title = raw;
+    } else {
+      const parts = raw.split(/[。！？!?]/).map(s => s.trim()).filter(Boolean);
+      title = parts[0] || raw;
+      // 第一句太短时补上第二句，避免出现「2005年，北京」这种残缺话题
+      if (title.length < 14 && parts[1]) title += '。' + parts[1];
+    }
+    if (!title) continue;
+    if (title.length > 64) title = title.slice(0, 64) + '…';
+    if (title.length < 6 || seen.has(title)) continue;
+    seen.add(title);
+
+    const groupId = item.group_id || item.thread_id_str || item.id;
+    let link = item.article_url || item.display_url || '';
+    if (!link && groupId) {
+      link = item.cell_type === 32
+        ? `https://www.toutiao.com/w/${item.id}/`
+        : `https://www.toutiao.com/group/${groupId}/`;
+    }
+
+    const digg = Number(item.digg_count) || 0;
+    const comment = Number(item.comment_count) || 0;
+    items.push({
+      title,
+      hotValue: digg + comment * 2,
+      url: link,
+      source: item.source || item.user?.name || '头条本地',
+      platform: '头条',
+      localMatch: title.includes(city) ? 1 : 0,
+    });
+  }
+
+  items.sort((a, b) => (b.localMatch - a.localMatch) || (b.hotValue - a.hotValue));
+  return {
+    city,
+    items: items.slice(0, 30).map(({ localMatch, ...rest }) => rest),
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+async function fetchLocalFeed(city) {
+  const cacheKey = city || '__auto__';
+  const cached = localFeedCache.get(cacheKey);
+  if (cached && Date.now() - cached.time < 120000) return cached.data;
+
+  const ttwid = await getTtwid();
+  const cookie = [ttwid];
+  if (city) cookie.push(`local_city_cache=${encodeURIComponent(city)}`);
+  const r = await httpsJson({
+    hostname: 'www.toutiao.com',
+    path: '/?channel=local',
+    method: 'GET',
+    headers: {
+      'User-Agent': LOCAL_UA,
+      'Accept': 'text/html,application/xhtml+xml',
+      'Accept-Language': 'zh-CN,zh;q=0.9',
+      'Referer': 'https://www.toutiao.com/',
+      'Cookie': cookie.join('; '),
+    },
+  });
+  if (r.status !== 200) throw new Error(`头条本地频道 HTTP ${r.status}`);
+  const data = parseLocalPage(r.body, city);
+  localFeedCache.set(cacheKey, { time: Date.now(), data });
+  return data;
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch {
+        reject(new Error('请求数据格式错误'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
 function startServer() {
   // ── 2. 静态文件服务器 ──
   const MIME = {
@@ -64,6 +214,208 @@ function startServer() {
 
   const server = http.createServer((req, res) => {
     const reqUrl = req.url;
+
+    // ── 头条号半自动发布 ──
+    if (reqUrl.startsWith('/api/publish/toutiao')) {
+      const action = reqUrl.split('?')[0]
+        .replace('/api/publish/toutiao', '')
+        .replace(/^\//, '') || 'status';
+      let publisher;
+      try {
+        publisher = require('./toutiaoPublisher');
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ error: err.message || '发布模块加载失败' }));
+        return;
+      }
+
+      const send = (statusCode, payload) => {
+        res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify(payload));
+      };
+
+      if (action === 'status') {
+        send(200, publisher.getStatus());
+        return;
+      }
+      if (action === 'login' && req.method === 'POST') {
+        try {
+          send(200, publisher.startLogin());
+        } catch (err) {
+          send(500, { error: err.message || '打开登录窗口失败' });
+        }
+        return;
+      }
+      if (action === 'logout' && req.method === 'POST') {
+        send(200, publisher.clearLogin());
+        return;
+      }
+      if (action === 'close' && req.method === 'POST') {
+        publisher.closePublishWindow()
+          .then(result => send(200, result))
+          .catch(err => send(400, { error: err.message || '关闭窗口失败' }));
+        return;
+      }
+      if (action === 'publish' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => publisher.publishArticle(body))
+          .then(result => send(200, result))
+          .catch(err => send(400, { error: err.message || '打开发布页失败' }));
+        return;
+      }
+
+      send(404, { error: '未知操作' });
+      return;
+    }
+
+    // ── 主题封面 ──
+    if (reqUrl.startsWith('/api/cover/file/')) {
+      let name;
+      try {
+        name = decodeURIComponent(reqUrl.split('?')[0].replace('/api/cover/file/', ''));
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '文件名不合法' }));
+        return;
+      }
+      if (!/^[a-zA-Z0-9._-]+$/.test(name)) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '文件名不合法' }));
+        return;
+      }
+      let coversDir;
+      try {
+        coversDir = require('./coverDesigner').COVERS_DIR;
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: err.message || '封面模块加载失败' }));
+        return;
+      }
+      fs.readFile(path.join(coversDir, name), (err, data) => {
+        if (err) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: '封面不存在' }));
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=86400',
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end(data);
+      });
+      return;
+    }
+
+    if (reqUrl.split('?')[0] === '/api/cover/generate' && req.method === 'POST') {
+      readJsonBody(req)
+        .then((body) => {
+          const title = String(body.title || '').trim().slice(0, 80);
+          if (!title) throw new Error('标题为空');
+          const allowed = ['auto', 'news', 'tech', 'life', 'ent'];
+          const template = allowed.includes(body.template) ? body.template : 'auto';
+          return require('./coverDesigner').generateCover({
+            title,
+            template,
+            city: String(body.city || '').trim().slice(0, 20),
+            style: String(body.style || '').trim().slice(0, 20),
+            kicker: String(body.kicker || '').trim().slice(0, 40),
+            tag: String(body.tag || '').trim().slice(0, 40),
+          });
+        })
+        .then((result) => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ error: err.message || '封面生成失败' }));
+        });
+      return;
+    }
+
+    // ── 文章配图 ──
+    if (reqUrl.startsWith('/api/article-images/file/')) {
+      let name;
+      try {
+        name = decodeURIComponent(reqUrl.split('?')[0].replace('/api/article-images/file/', ''));
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '文件名不合法' }));
+        return;
+      }
+      if (!/^[a-zA-Z0-9._-]+$/.test(name)) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '文件名不合法' }));
+        return;
+      }
+      let imagesDir;
+      try {
+        imagesDir = require('./articleIllustrator').ARTICLE_IMAGES_DIR;
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: err.message || '配图模块加载失败' }));
+        return;
+      }
+      fs.readFile(path.join(imagesDir, name), (err, data) => {
+        if (err) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: '配图不存在' }));
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=86400',
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end(data);
+      });
+      return;
+    }
+
+    if (reqUrl.split('?')[0] === '/api/article-images/generate' && req.method === 'POST') {
+      readJsonBody(req)
+        .then((body) => {
+          const title = String(body.title || '').trim().slice(0, 80);
+          const content = String(body.content || '').trim();
+          if (!title) throw new Error('标题为空');
+          if (!content) throw new Error('文章内容为空');
+          const allowed = ['auto', 'news', 'tech', 'life', 'ent'];
+          const template = allowed.includes(body.template) ? body.template : 'auto';
+          return require('./articleIllustrator').generateArticleImages({
+            title,
+            content: content.slice(0, 30000),
+            template,
+            city: String(body.city || '').trim().slice(0, 20),
+            style: String(body.style || '').trim().slice(0, 20),
+          });
+        })
+        .then((result) => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ error: err.message || '配图生成失败' }));
+        });
+      return;
+    }
+
+    // ── 头条本地频道（SSR 解析）──
+    if (reqUrl.startsWith('/api/local-feed')) {
+      const parsed = url.parse(reqUrl, true);
+      const city = String(parsed.query.city || '').trim().slice(0, 20);
+      fetchLocalFeed(city)
+        .then((data) => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(data));
+        })
+        .catch((err) => {
+          res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ error: err.message || '本地频道抓取失败' }));
+        });
+      return;
+    }
 
     // ── API 代理：头条热搜 ──
     if (reqUrl.startsWith('/api/toutiao')) {

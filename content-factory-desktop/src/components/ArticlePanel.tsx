@@ -1,11 +1,15 @@
-import { Button, Spin, Typography, Tag, Divider, Space, Empty, Statistic, Row, Col } from 'antd'
+import { Fragment } from 'react'
+import { Button, Spin, Typography, Tag, Divider, Space, Empty, Statistic, Row, Col, Segmented } from 'antd'
 import {
   SendOutlined, ReloadOutlined, CopyOutlined,
   FileTextOutlined, ClockCircleOutlined, SafetyCertificateOutlined,
+  CloudUploadOutlined, PictureOutlined, DownloadOutlined,
 } from '@ant-design/icons'
 import ReactMarkdown from 'react-markdown'
 import type { HotTopic, Article } from '../types'
 import type { ArticleReview, ReviewIssue, RiskLevel } from '../services/review'
+import type { CoverResult, CoverTemplate } from '../services/cover'
+import type { ArticleImage } from '../services/articleImages'
 
 const { Title, Text } = Typography
 
@@ -14,6 +18,12 @@ const VERDICT_COLOR: Record<string, string> = {
   '可发表': 'green',
   '修改后可发表': 'orange',
   '不建议发表': 'red',
+}
+const COVER_TEMPLATE_LABEL: Record<string, string> = {
+  news: '新闻',
+  tech: '科技',
+  life: '民生',
+  ent: '娱乐',
 }
 
 interface Props {
@@ -25,6 +35,19 @@ interface Props {
   review: ArticleReview | null
   reviewing: boolean
   onReview: () => void
+  onPublish: () => void
+  publishing: boolean
+  publishReady: boolean
+  cover: CoverResult | null
+  coverLoading: boolean
+  coverTemplate: CoverTemplate
+  onCoverTemplateChange: (value: CoverTemplate) => void
+  onGenerateCover: () => void
+  onDownloadCover: () => void
+  onCoverInvalid: () => void
+  images: ArticleImage[]
+  imagesLoading: boolean
+  onGenerateImages: () => void
 }
 
 function RiskItem({ label, level }: { label: string; level: RiskLevel }) {
@@ -59,9 +82,80 @@ function IssueList({ title, issues }: { title: string; issues: ReviewIssue[] }) 
   )
 }
 
+/**
+ * 按配图锚点把正文拆成多个 Markdown 块，并在对应段落后插入配图。
+ * 与 toutiaoPublisher 的插入逻辑保持同一套锚点规则。
+ */
+function renderArticleBody(markdown: string, images: ArticleImage[]) {
+  if (!images.length) {
+    return <ReactMarkdown>{markdown}</ReactMarkdown>
+  }
+
+  const blocks = markdown.split(/\n{2,}/).map(block => block.trim()).filter(Boolean)
+  if (!blocks.length) {
+    return <ReactMarkdown>{markdown}</ReactMarkdown>
+  }
+
+  const normalize = (text: string) => text.replace(/[\s#*_`>]/g, '').trim()
+  const used = new Set<number>()
+  const insertAfter = new Map<number, ArticleImage[]>()
+
+  images.forEach((image, order) => {
+    const anchor = normalize(image.anchor || '')
+    let target = -1
+    if (anchor) {
+      for (let i = 0; i < blocks.length; i++) {
+        if (used.has(i)) continue
+        const blockText = normalize(blocks[i])
+        if (blockText === anchor || (blockText.length > 8 && blockText.includes(anchor.slice(0, 24)))) {
+          target = i
+          break
+        }
+      }
+    }
+    if (target < 0) {
+      target = Math.min(blocks.length - 1, Math.floor(((order + 1) * blocks.length) / (images.length + 1)))
+    }
+    used.add(target)
+    const after = image.anchorType === 'heading' && target + 1 < blocks.length ? target + 1 : target
+    const list = insertAfter.get(after) || []
+    list.push(image)
+    insertAfter.set(after, list)
+  })
+
+  return (
+    <>
+      {blocks.map((block, index) => (
+        <Fragment key={index}>
+          <ReactMarkdown>{block}</ReactMarkdown>
+          {(insertAfter.get(index) || []).map(image => (
+            <figure key={image.path} style={{ margin: '22px 0 26px' }}>
+              <img
+                src={image.url}
+                alt={image.caption || image.heading}
+                loading="lazy"
+                style={{ width: '100%', display: 'block', borderRadius: 10 }}
+              />
+              <figcaption style={{
+                fontSize: 12, color: '#999', marginTop: 8, textAlign: 'center', lineHeight: 1.6,
+              }}>
+                {image.caption || image.heading}
+              </figcaption>
+            </figure>
+          ))}
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
 export function ArticlePanel({
   selectedTopic, article, generating, onGenerate, onRegenerate,
   review, reviewing, onReview,
+  onPublish, publishing, publishReady,
+  cover, coverLoading, coverTemplate,
+  onCoverTemplateChange, onGenerateCover, onDownloadCover, onCoverInvalid,
+  images, imagesLoading, onGenerateImages,
 }: Props) {
   // 空状态：没有选中话题
   if (!selectedTopic) {
@@ -71,7 +165,7 @@ export function ArticlePanel({
           <div>
             <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: '#333' }}>欢迎使用 AI 内容工厂</div>
             <div style={{ color: '#999', fontSize: 13, lineHeight: 1.8 }}>
-              1. 顶部切换平台选择热点，或点「💡 选题灵感」输入关键词<br />
+              1. 顶部切换平台选择热点，或点「💡 选题灵感」/「📍 本地投稿」<br />
               2. 右上角 ⚙ 设置模型与 Token<br />
               3. 选中话题，点击「生成文章」
             </div>
@@ -191,8 +285,182 @@ export function ArticlePanel({
         >
           发布检查
         </Button>
+        <Button
+          icon={<CloudUploadOutlined />}
+          size="small"
+          type={publishReady ? 'primary' : 'default'}
+          onClick={onPublish}
+          loading={publishing}
+        >
+          {publishReady ? '发布到头条' : '绑定头条号'}
+        </Button>
         <Tag>{article.style}</Tag>
       </Space>
+
+      {!publishReady && (
+        <div style={{ fontSize: 11, color: '#bbb', marginTop: -6, marginBottom: 14 }}>
+          发布到头条需要先扫码绑定头条号；程序会打开发布页并填入内容，最终发布由你确认。
+        </div>
+      )}
+
+      {/* 主题封面 */}
+      <div style={{
+        marginBottom: 20, borderRadius: 12, border: '1px solid #f0f0f0',
+        background: '#fff', padding: 16,
+      }}>
+        <div style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap' }}>
+          <div style={{
+            width: 320, maxWidth: '100%', aspectRatio: '1200 / 935', position: 'relative',
+            flexShrink: 0, borderRadius: 8, overflow: 'hidden',
+            background: 'linear-gradient(135deg, #1d2b64 0%, #0b1020 55%, #3a0d2e 100%)',
+            border: cover ? 'none' : '1px dashed #d9d9d9',
+          }}>
+            {cover ? (
+              <img
+                src={cover.url}
+                alt="主题封面"
+                onError={onCoverInvalid}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              />
+            ) : (
+              <div style={{
+                position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
+                alignItems: 'center', justifyContent: 'center', gap: 8,
+                color: 'rgba(255,255,255,.75)',
+              }}>
+                <PictureOutlined style={{ fontSize: 34 }} />
+                <div style={{ fontSize: 13 }}>生成一张与主题匹配的封面</div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,.42)' }}>1200 × 935 · 头条单图比例</div>
+              </div>
+            )}
+            {coverLoading && (
+              <div style={{
+                position: 'absolute', inset: 0, background: 'rgba(0,0,0,.45)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+                <Spin />
+              </div>
+            )}
+          </div>
+
+          <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontWeight: 700, fontSize: 14 }}>
+                <PictureOutlined /> 主题封面
+              </span>
+              {cover && (
+                <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                  {COVER_TEMPLATE_LABEL[cover.template] || cover.template}模板
+                </Tag>
+              )}
+            </div>
+            <div style={{ fontSize: 12, color: '#999', marginTop: 4, lineHeight: 1.7 }}>
+              按标题、城市和文章风格自动配色，比例对齐头条号单图封面；生成后会随「发布到头条」自动上传。
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <Segmented
+                size="small"
+                value={coverTemplate}
+                onChange={v => onCoverTemplateChange(v as CoverTemplate)}
+                options={[
+                  { label: '自动', value: 'auto' },
+                  { label: '新闻', value: 'news' },
+                  { label: '科技', value: 'tech' },
+                  { label: '民生', value: 'life' },
+                  { label: '娱乐', value: 'ent' },
+                ]}
+              />
+            </div>
+            <Space size={8} style={{ marginTop: 12 }}>
+              <Button
+                size="small"
+                type="primary"
+                icon={<PictureOutlined />}
+                loading={coverLoading}
+                onClick={onGenerateCover}
+              >
+                {cover ? '重新生成' : '生成封面'}
+              </Button>
+              {cover && (
+                <Button size="small" icon={<DownloadOutlined />} onClick={onDownloadCover}>
+                  下载封面
+                </Button>
+              )}
+            </Space>
+            <div style={{ fontSize: 11, color: '#bbb', marginTop: 8 }}>
+              换模板后点「重新生成」切换风格；下载后可手动用于其他平台。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 文章配图 */}
+      <div style={{
+        marginBottom: 20, borderRadius: 12, border: '1px solid #f0f0f0',
+        background: '#fff', padding: 16,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <span style={{ fontWeight: 700, fontSize: 14 }}>
+            <PictureOutlined /> 文章配图
+          </span>
+          <Tag color={images.length ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>
+            {images.length ? `${images.length} 张` : '未生成'}
+          </Tag>
+        </div>
+        <div style={{ fontSize: 12, color: '#999', marginTop: 4, lineHeight: 1.7 }}>
+          按文章小标题自动生成 2–3 张编辑卡片，发布时会插入到对应段落之后；配图为本地生成，不依赖外部图库。
+        </div>
+
+        {(images.length > 0 || imagesLoading) && (
+          <div style={{
+            display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
+            gap: 10, marginTop: 12,
+          }}>
+            {images.map(image => (
+              <div key={image.path} style={{
+                border: '1px solid #f0f0f0', borderRadius: 8, overflow: 'hidden', background: '#fafafa',
+              }}>
+                <div style={{ aspectRatio: '16 / 9', background: '#111' }}>
+                  <img
+                    src={image.url}
+                    alt={image.heading}
+                    loading="lazy"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                </div>
+                <div style={{
+                  padding: '6px 8px', fontSize: 11, color: '#666',
+                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                }}>
+                  {image.index}. {image.heading}
+                </div>
+              </div>
+            ))}
+            {imagesLoading && (
+              <div style={{
+                aspectRatio: '16 / 9', border: '1px dashed #d9d9d9', borderRadius: 8,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                gap: 8, color: '#999', fontSize: 12,
+              }}>
+                <Spin size="small" /> 生成中
+              </div>
+            )}
+          </div>
+        )}
+
+        <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <Button
+            size="small"
+            type="primary"
+            icon={<PictureOutlined />}
+            loading={imagesLoading}
+            onClick={onGenerateImages}
+          >
+            {images.length ? '重新生成配图' : '生成配图'}
+          </Button>
+          <span style={{ fontSize: 11, color: '#bbb' }}>配图会跟随「发布到头条」自动插入正文。</span>
+        </div>
+      </div>
 
       <Divider style={{ margin: '8px 0 20px' }} />
 
@@ -282,7 +550,7 @@ export function ArticlePanel({
           {article.title}
         </Title>
         <div className="article-content">
-          <ReactMarkdown>{contentWithoutTitle}</ReactMarkdown>
+          {renderArticleBody(contentWithoutTitle, images)}
         </div>
       </div>
     </div>

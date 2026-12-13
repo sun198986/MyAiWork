@@ -1,0 +1,272 @@
+# AI 内容工厂 · 交接说明（HANDOFF）
+
+> 最后更新：2026-12-13  
+> 当前分支：`feature/ai-content-factory`  
+> 对应功能提交：`da8aa90 feat: 头条半自动发布、主题封面与文章配图`  
+> 维护约定：每次功能更新后同步更新本文件并推送（见第 13 节）
+
+这份文档用于在新电脑或新会话中快速恢复项目上下文。代码之外的关键约定、启动方式、数据位置和已知坑都写在下面。
+
+---
+
+## 1. 项目是什么
+
+`content-factory-desktop` 是一个本地运行的 AI 内容创作桌面应用：
+
+- 聚合头条、微博、抖音、知乎、B站热榜
+- 选题灵感、本地投稿、娱乐热点一键写稿
+- 调用本地 magpie 网关（百炼 Token Plan）生成文章
+- 生成主题封面和正文配图
+- 发布前做查重、法律风险、事实风险预检
+- **半自动发布到头条号**：程序打开发布页并填入标题、正文、封面、配图，最终由用户手动点击发布
+
+技术栈：Vite 4 + React 18 + TypeScript + Ant Design 5；Node.js 负责本地静态服务和 API；Playwright Core + 系统 Edge 负责封面/配图渲染和头条发布。
+
+---
+
+## 2. 新电脑启动步骤
+
+### 环境要求
+
+- Node.js 16.18+（建议 18 或 20）
+- Microsoft Edge（封面、配图、发布都通过 `channel: 'msedge'` 调用系统 Edge）
+- 本地 magpie 网关运行在 `http://127.0.0.1:3425`
+
+### 启动
+
+```bash
+cd content-factory-desktop
+npm install
+node start.js
+```
+
+`start.js` 会：
+
+1. 如果 `dist/index.html` 不存在，自动执行 `npm run build`
+2. 启动 `http://localhost:3456`
+3. 用 Edge App Mode 打开桌面窗口
+
+也可以直接双击 `start.js`。
+
+### 构建与类型检查
+
+```bash
+npm run build      # vite build
+npx tsc --noEmit   # TypeScript 类型检查
+```
+
+`dist/` 和 `node_modules/` 都在 `.gitignore` 中，不需要提交。
+
+---
+
+## 3. 依赖与模型
+
+### 本地 LLM 网关
+
+前端请求 `/api/llm/chat/completions`，`start.js` 转发到：
+
+```
+http://127.0.0.1:3425/v1/chat/completions
+```
+
+默认 Authorization 为 `Bearer magpie`。设置界面的“本地网关 Token”存在浏览器 localStorage（`cf_api_key`）。
+
+### 模型映射
+
+见 `content-factory-desktop/src/services/generator.ts`：
+
+- `qwen4-max` → `bailian-token-plan/qwen4-max[1m]`
+- `deepseek-flash` → `bailian-token-plan/deepseek-v4.1-flash[1m]`
+
+新电脑必须自行安装并启动 magpie，否则生成文章会报“本地网关未运行”。
+
+---
+
+## 4. 目录与关键文件
+
+```
+content-factory-desktop/
+├─ start.js                 # 静态服务 + 所有本地 API 路由
+├─ coverDesigner.js         # 主题封面生成（HTML/CSS + 无头 Edge）
+├─ articleIllustrator.js    # 正文配图生成（按小标题生成编辑卡片）
+├─ toutiaoPublisher.js      # 头条号登录、打开发布页、填内容、传封面/配图
+├─ src/
+│  ├─ App.tsx               # 全局状态、生成流程、发布流程
+│  ├─ types.ts              # HotTopic / Article 等类型
+│  ├─ components/
+│  │  ├─ ArticlePanel.tsx   # 文章、封面、配图、发布前检查 UI
+│  │  ├─ HotTopicPanel.tsx
+│  │  ├─ TopicIdeaPanel.tsx
+│  │  ├─ LocalPanel.tsx     # 本地投稿
+│  │  └─ ToutiaoAccountModal.tsx
+│  └─ services/
+│     ├─ hotTopics.ts
+│     ├─ generator.ts       # 文章生成与 Markdown 解析
+│     ├─ review.ts          # 发布前检查
+│     ├─ cover.ts           # 封面 API 客户端
+│     ├─ articleImages.ts   # 配图 API 客户端
+│     ├─ publisher.ts       # 发布 API 客户端 + Markdown 转纯文本
+│     ├─ localFeed.ts       # 头条本地频道
+│     ├─ topicIdeas.ts
+│     └─ recommend.ts
+└─ package.json
+```
+
+---
+
+## 5. 本地 API
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/local-feed?city=` | 抓取头条本地频道 |
+| `POST /api/cover/generate` | 生成主题封面 |
+| `GET /api/cover/file/<name>` | 读取封面 PNG |
+| `POST /api/article-images/generate` | 生成正文配图 |
+| `GET /api/article-images/file/<name>` | 读取配图 PNG |
+| `GET /api/publish/toutiao/status` | 头条号登录状态 |
+| `POST /api/publish/toutiao/login` | 打开扫码登录窗口 |
+| `POST /api/publish/toutiao/logout` | 退出并删除本地登录态 |
+| `POST /api/publish/toutiao/close` | 关闭发布窗口 |
+| `POST /api/publish/toutiao/publish` | 打开发布页并填入内容 |
+| `/api/llm/*` | 转发到本地 magpie |
+| `/api/toutiao`、`/api/weibo`、`/api/douyin`、`/api/zhihu`、`/api/bilibili` | 热榜代理 |
+
+---
+
+## 6. 数据与登录态
+
+数据目录（Windows）：
+
+```
+%APPDATA%\ai-content-factory\
+├─ covers\                 # 主题封面 PNG
+├─ article-images\         # 正文配图 PNG
+├─ toutiao-session.json    # 头条号登录态（敏感，仅本机）
+└─ last-publish.png        # 最近一次发布页截图
+```
+
+### 迁移时
+
+- **可以复制**：`covers\`、`article-images\`（想保留已生成图片时）
+- **不建议复制**：`toutiao-session.json`。新电脑重新扫码登录更安全。
+- **不会随仓库走**：上面的数据目录、浏览器 localStorage 里的模型/风格/Token 设置。
+
+---
+
+## 7. 封面与配图
+
+### 主题封面
+
+- 文件：`coverDesigner.js`
+- 尺寸：CSS 1200×935，2 倍输出 2400×1870
+- 原因：头条单图封面实际裁切比例约 **1.284:1**（实测 1734×1350），用 16:9 会裁掉标题
+- 模板：`news` / `tech` / `life` / `ent`，自动按标题、城市、文章风格选择
+- 生成后由 `publishArticle` 自动上传到头条发布页
+
+### 正文配图
+
+- 文件：`articleIllustrator.js`
+- 尺寸：1200×675，2 倍输出 2400×1350
+- 按文章 `##` / `###` 小标题（或加粗小标题）提取 2–3 个段落
+- 每张卡片包含：栏目名、序号、小标题、摘要、话题标签
+- 配图是本地编辑卡片，不依赖外部图库，没有版权风险
+- 发布时按锚点插入到“小标题后的第一段”之后
+
+---
+
+## 8. 头条半自动发布流程
+
+入口：`toutiaoPublisher.js` 的 `publishArticle({ title, content, coverPath, images })`。
+
+1. 校验本地登录态
+2. 启动有头 Edge，打开发布页 `https://mp.toutiao.com/profile_v4/graphic/publish`
+3. 标题限制 30 字
+4. 正文先整篇 `insertText`，等编辑器稳定
+5. 按配图锚点在 DOM 中定位段落，点击段尾，插入图片：
+   - 工具栏图片按钮：`.syl-toolbar-button:has(svg path[d^="M1 12.5l7.921"])`
+   - 点击「本地上传」→ filechooser 选文件 → 点击「确定」
+6. 上传封面：
+   - 正文有配图时，头条会自动把配图列为封面候选
+   - 程序切换封面模式为「单图」
+   - 点击「替换」→「上传图片」→「本地上传」→ 选封面 →「确定」
+7. 截图保存到 `%APPDATA%\ai-content-factory\last-publish.png`
+8. **不点击最终发布按钮**，由用户检查后手动发布
+
+---
+
+## 9. 安全边界（重要，不要改）
+
+- 只做半自动发布：可以打开发布页、填标题/正文/封面/配图，**不自动点击“发布”**
+- 不保存头条密码，不绕过验证码
+- 头条登录态只保存在本机 `%APPDATA%\ai-content-factory\toutiao-session.json`
+- `toutiao-session.json` 已加入 `.gitignore`，**永远不要提交**
+- 不要提交 API Key、Cookie、`last-publish.png` 等本机数据
+
+---
+
+## 10. 已知坑 / 注意事项
+
+1. **头条编辑器 DOM 会变**
+   图片按钮、`.ProseMirror`、`textarea.pgc-img-caption-ipt` 都是按当前页面结构写的，头条改版后可能需要重新适配。
+
+2. **正文配图会影响封面候选**
+   正文有图时，头条默认“三图”封面会使用正文图。程序会切到“单图”并替换成主题封面。
+
+3. **标题上限 30 字**
+   `fillTitle` 会截断，标题生成时也应尽量控制在 30 字内。
+
+4. **本地网关必须启动**
+   没有 magpie（127.0.0.1:3425）时，文章生成和发布前检查都会失败。
+
+5. **必须安装 Edge**
+   `playwright-core` 不下载浏览器，代码使用系统 Edge（`channel: 'msedge'`）。
+
+6. **生成的文章正文是纯文本**
+   发布到头条后，标题层级、加粗需要在编辑器里补充；图片和封面是自动插入的。
+
+7. **配图是编辑卡片，不是真实照片**
+   如果需要真实图片，后续可以接入正版图库 API、AI 生图或手动上传。
+
+8. **发布测试会留下草稿**
+   自动填入后头条会保存草稿，测试完可在头条后台丢弃。
+
+---
+
+## 11. 当前已完成功能
+
+- 多平台热榜聚合
+- 选题灵感 / 搜索联想 / 推荐选题
+- 头条本地频道投稿
+- 本地 magpie 网关生成文章
+- 轻松科普、民生叙事等多种写作风格
+- 定时娱乐写稿
+- 发布前查重、法律、事实风险检查
+- 头条号扫码登录与绑定
+- 主题封面生成、模板切换、下载
+- 文章配图生成、预览、发布时自动插入
+- 头条半自动发布（标题、正文、封面、配图）
+
+---
+
+## 12. 新会话建议开场
+
+在新电脑开新会话时，可以直接说：
+
+> 项目在 `content-factory-desktop`，分支 `feature/ai-content-factory`。这是一个本地 AI 内容工厂，使用本地 magpie 网关，头条号半自动发布：自动填标题/正文/封面/配图，但不自动点发布。先读 `HANDOFF.md` 和 `content-factory-desktop/start.js`。
+
+这样即使聊天记录没有同步，也能快速接上项目上下文。
+
+---
+
+## 13. 维护约定
+
+本文件是跨设备恢复上下文的唯一入口，必须随代码一起维护：
+
+1. **每次功能更新或修复后**，同步更新本文件，至少检查：
+   - 第 11 节“当前已完成功能”
+   - 第 4 节目录结构、第 5 节 API
+   - 启动步骤、依赖、已知坑、安全边界
+2. 更新顶部“最后更新”和“当前分支”；功能大改时更新“对应功能提交”。
+3. 与代码一起 `commit + push`，或紧接着单独提交一个 `docs:` commit。
+4. 不写入 API Key、Cookie、`toutiao-session.json`、`last-publish.png` 等敏感内容。
+5. 新电脑拉取仓库后，先读本文件第 2、3、10、12 节再开始开发。

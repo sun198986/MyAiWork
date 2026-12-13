@@ -5,6 +5,8 @@ export interface HotTopic {
   url: string
   source: string
   platform?: '头条' | '微博' | '抖音' | '知乎' | 'B站'
+  /** 本地投稿城市（来自头条本地频道） */
+  localCity?: string
 }
 
 /** 文章 */
@@ -16,6 +18,8 @@ export interface Article {
   source: string
   hotValue: number
   model: string
+  /** 本地投稿城市 */
+  localCity?: string
   usage?: {
     inputTokens: number
     outputTokens: number
