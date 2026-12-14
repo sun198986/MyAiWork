@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import {
   Layout, Input, Select, Button, Divider, Space, message, Segmented,
-  Switch, TimePicker, Drawer, Tooltip, Badge,
+  Switch, TimePicker, Drawer, Tooltip, Badge, Modal,
 } from 'antd'
 import {
   FireOutlined, EditOutlined, SettingOutlined,
@@ -18,7 +18,7 @@ import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
 import { fetchLocalTopics } from './services/localFeed'
 import {
   getPublishStatus, startToutiaoLogin, logoutToutiao, publishToToutiao,
-  markdownToPlain,
+  confirmToutiaoPublish, markdownToPlain,
 } from './services/publisher'
 import type { PublishStatus } from './services/publisher'
 import { searchTopicIdeas } from './services/topicIdeas'
@@ -112,6 +112,8 @@ export default function App() {
   const [accountOpen, setAccountOpen] = useState(false)
   const [accountLoading, setAccountLoading] = useState(false)
   const [publishing, setPublishing] = useState(false)
+  const [publishPrepared, setPublishPrepared] = useState(false)
+  const [confirmingPublish, setConfirmingPublish] = useState(false)
   const loginSuccessRef = useRef(false)
 
   // ── 主题封面 ──
@@ -249,6 +251,7 @@ export default function App() {
         setSelectedTopic(top)
         resetCover()
         resetImages()
+        setPublishPrepared(false)
         setGenerating(true)
         setArticle(null)
         return generateArticle(top.title, style, top.hotValue, top.source, model, apiKey)
@@ -365,6 +368,7 @@ export default function App() {
     setReviewing(false)
     resetCover()
     resetImages()
+    setPublishPrepared(false)
   }, [resetCover, resetImages])
 
   // 推荐选题：换一个 / 采用
@@ -456,6 +460,7 @@ export default function App() {
     setAccountLoading(true)
     try {
       setPublishStatus(await logoutToutiao())
+      setPublishPrepared(false)
       message.success('已退出头条号')
     } catch (err: any) {
       message.error(err?.message || '退出登录失败')
@@ -498,6 +503,7 @@ export default function App() {
       return
     }
     setPublishing(true)
+    setPublishPrepared(false)
     try {
       let activeCover = cover
       if (!activeCover) {
@@ -525,6 +531,8 @@ export default function App() {
         })),
       )
       const imageIncomplete = (result.imagesRequested || 0) > (result.imagesInserted || 0)
+      const prepared = Boolean(result.ok && result.filledTitle && result.filledBody)
+      setPublishPrepared(prepared)
       if (result.coverError || imageIncomplete || !result.filledTitle || !result.filledBody) {
         message.warning(result.message)
       } else {
@@ -535,6 +543,7 @@ export default function App() {
       }
       refreshPublishStatus()
     } catch (err: any) {
+      setPublishPrepared(false)
       message.error(err?.message || '打开发布页失败')
       if (String(err?.message || '').includes('登录')) {
         setAccountOpen(true)
@@ -544,6 +553,35 @@ export default function App() {
       setPublishing(false)
     }
   }, [article, publishStatus, refreshPublishStatus, cover, coverLoading, coverTemplate, articleImages, imagesLoading, generateCoverFor, generateImagesFor])
+
+  const handleConfirmPublish = useCallback(() => {
+    if (!publishPrepared || confirmingPublish) return
+    Modal.confirm({
+      title: '确认发布到头条？',
+      content: '文章将直接提交发布并上线，发布后可能只能删除/撤回。请确认已在头条窗口检查标题、正文、封面和配图。',
+      okText: '确认发布',
+      okType: 'danger',
+      cancelText: '再检查一下',
+      onOk: async () => {
+        setConfirmingPublish(true)
+        try {
+          const result = await confirmToutiaoPublish()
+          if (result.ok) {
+            message.success(result.message || '文章已提交发布')
+            setPublishPrepared(false)
+            refreshPublishStatus()
+          } else {
+            message.warning(result.error || result.message || '发布未完成，请在头条窗口检查')
+          }
+        } catch (err: any) {
+          message.error(err?.message || '确认发布失败')
+          if (String(err?.message || '').includes('关闭')) setPublishPrepared(false)
+        } finally {
+          setConfirmingPublish(false)
+        }
+      },
+    })
+  }, [publishPrepared, confirmingPublish, refreshPublishStatus])
 
   // 发布前检查：查重 + 法律风险 + 事实风险 + 可发表性
   const runReview = useCallback(async (art: Article) => {
@@ -574,6 +612,7 @@ export default function App() {
     setReviewing(false)
     resetCover()
     resetImages()
+    setPublishPrepared(false)
     setGenerating(true)
     setArticle(null)
     try {
@@ -629,6 +668,7 @@ export default function App() {
     setSelectedTopic(t)
     resetCover()
     resetImages()
+    setPublishPrepared(false)
     setGenerating(true)
     setArticle(null)
     try {
@@ -833,6 +873,9 @@ export default function App() {
               onPublish={handlePublish}
               publishing={publishing}
               publishReady={Boolean(publishStatus?.hasSession)}
+              publishPrepared={publishPrepared}
+              onConfirmPublish={handleConfirmPublish}
+              confirmingPublish={confirmingPublish}
               cover={cover}
               coverLoading={coverLoading}
               coverTemplate={coverTemplate}

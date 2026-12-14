@@ -263,6 +263,12 @@ function startServer() {
           .catch(err => send(400, { error: err.message || '打开发布页失败' }));
         return;
       }
+      if (action === 'confirm' && req.method === 'POST') {
+        publisher.confirmPublish()
+          .then(result => send(result.ok ? 200 : 400, result))
+          .catch(err => send(400, { error: err.message || '确认发布失败' }));
+        return;
+      }
 
       send(404, { error: '未知操作' });
       return;

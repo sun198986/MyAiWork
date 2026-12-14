@@ -1,8 +1,8 @@
 # AI 内容工厂 · 交接说明（HANDOFF）
 
-> 最后更新：2026-12-13  
-> 当前分支：`feature/ai-content-factory`  
-> 对应功能提交：`da8aa90 feat: 头条半自动发布、主题封面与文章配图`  
+> 最后更新：2026-12-14  
+> 当前分支：`master`  
+> 对应功能提交：以 `git log -1 --oneline` 为准  
 > 维护约定：每次功能更新后同步更新本文件并推送（见第 13 节）
 
 这份文档用于在新电脑或新会话中快速恢复项目上下文。代码之外的关键约定、启动方式、数据位置和已知坑都写在下面。
@@ -18,7 +18,7 @@
 - 调用本地 magpie 网关（百炼 Token Plan）生成文章
 - 生成主题封面和正文配图
 - 发布前做查重、法律风险、事实风险预检
-- **半自动发布到头条号**：程序打开发布页并填入标题、正文、封面、配图，最终由用户手动点击发布
+- **半自动发布到头条号**：程序打开发布页并填入标题、正文、封面、配图；用户在应用内点「确认发布」后，程序才代点平台发布按钮
 
 技术栈：Vite 4 + React 18 + TypeScript + Ant Design 5；Node.js 负责本地静态服务和 API；Playwright Core + 系统 Edge 负责封面/配图渲染和头条发布。
 
@@ -128,6 +128,7 @@ content-factory-desktop/
 | `POST /api/publish/toutiao/logout` | 退出并删除本地登录态 |
 | `POST /api/publish/toutiao/close` | 关闭发布窗口 |
 | `POST /api/publish/toutiao/publish` | 打开发布页并填入内容 |
+| `POST /api/publish/toutiao/confirm` | 用户确认后，代点平台最终发布按钮 |
 | `/api/llm/*` | 转发到本地 magpie |
 | `/api/toutiao`、`/api/weibo`、`/api/douyin`、`/api/zhihu`、`/api/bilibili` | 热榜代理 |
 
@@ -190,17 +191,21 @@ content-factory-desktop/
    - 程序切换封面模式为「单图」
    - 点击「替换」→「上传图片」→「本地上传」→ 选封面 →「确定」
 7. 截图保存到 `%APPDATA%\ai-content-factory\last-publish.png`
-8. **不点击最终发布按钮**，由用户检查后手动发布
+8. 等待用户检查；用户主动点应用内「确认发布」并完成二次确认后，程序才点击平台的「预览并发布」及最终「发布/确认发布」按钮
+9. 确认发布后截图保存到 `%APPDATA%\ai-content-factory\last-publish-result.png`
+10. **没有用户点「确认发布」就不会提交文章**
 
 ---
 
 ## 9. 安全边界（重要，不要改）
 
-- 只做半自动发布：可以打开发布页、填标题/正文/封面/配图，**不自动点击“发布”**
-- 不保存头条密码，不绕过验证码
+- 只做用户确认后的发布：可以打开发布页、填标题/正文/封面/配图；**没有用户主动点「确认发布」并通过二次确认，不得点击平台最终发布按钮**
+- 点击确认后文章会直接提交上线，发布后可能只能删除/撤回，不能撤销
+- 遇到验证码立即停止并提示用户手动处理，不绕过验证码
+- 不保存头条密码
 - 头条登录态只保存在本机 `%APPDATA%\ai-content-factory\toutiao-session.json`
 - `toutiao-session.json` 已加入 `.gitignore`，**永远不要提交**
-- 不要提交 API Key、Cookie、`last-publish.png` 等本机数据
+- 不要提交 API Key、Cookie、`last-publish.png`、`last-publish-result.png` 等本机数据
 
 ---
 
@@ -230,6 +235,12 @@ content-factory-desktop/
 8. **发布测试会留下草稿**
    自动填入后头条会保存草稿，测试完可在头条后台丢弃。
 
+9. **最终发布按钮依赖头条页面结构**
+   `confirmPublish` 先点 `button.publish-btn-last`（文案「预览并发布」），再在弹窗/页面中查找「发布」「确认发布」「确认」等按钮。头条改版后需要重新检查选择器；找不到最终按钮时程序会停止，不会盲点。
+
+10. **确认发布会直接上线**
+   用户在应用内点「确认发布」并二次确认后，文章会直接提交到头条，发布后可能只能删除/撤回。确认前务必检查标题、正文、封面和配图。
+
 ---
 
 ## 11. 当前已完成功能
@@ -245,6 +256,7 @@ content-factory-desktop/
 - 主题封面生成、模板切换、下载
 - 文章配图生成、预览、发布时自动插入
 - 头条半自动发布（标题、正文、封面、配图）
+- 应用内「确认发布」：用户检查后二次确认，程序才代点平台发布按钮
 
 ---
 
@@ -252,7 +264,7 @@ content-factory-desktop/
 
 在新电脑开新会话时，可以直接说：
 
-> 项目在 `content-factory-desktop`，分支 `feature/ai-content-factory`。这是一个本地 AI 内容工厂，使用本地 magpie 网关，头条号半自动发布：自动填标题/正文/封面/配图，但不自动点发布。先读 `HANDOFF.md` 和 `content-factory-desktop/start.js`。
+> 项目在 `content-factory-desktop`，分支 `master`。这是一个本地 AI 内容工厂，使用本地 magpie 网关，头条号半自动发布：自动填标题/正文/封面/配图，用户在应用内点「确认发布」后才代点平台发布。先读 `HANDOFF.md` 和 `content-factory-desktop/start.js`。
 
 这样即使聊天记录没有同步，也能快速接上项目上下文。
 

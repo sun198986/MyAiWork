@@ -3,7 +3,7 @@ import { Button, Spin, Typography, Tag, Divider, Space, Empty, Statistic, Row, C
 import {
   SendOutlined, ReloadOutlined, CopyOutlined,
   FileTextOutlined, ClockCircleOutlined, SafetyCertificateOutlined,
-  CloudUploadOutlined, PictureOutlined, DownloadOutlined,
+  CloudUploadOutlined, PictureOutlined, DownloadOutlined, CheckCircleOutlined,
 } from '@ant-design/icons'
 import ReactMarkdown from 'react-markdown'
 import type { HotTopic, Article } from '../types'
@@ -38,6 +38,9 @@ interface Props {
   onPublish: () => void
   publishing: boolean
   publishReady: boolean
+  publishPrepared: boolean
+  onConfirmPublish: () => void
+  confirmingPublish: boolean
   cover: CoverResult | null
   coverLoading: boolean
   coverTemplate: CoverTemplate
@@ -153,6 +156,7 @@ export function ArticlePanel({
   selectedTopic, article, generating, onGenerate, onRegenerate,
   review, reviewing, onReview,
   onPublish, publishing, publishReady,
+  publishPrepared, onConfirmPublish, confirmingPublish,
   cover, coverLoading, coverTemplate,
   onCoverTemplateChange, onGenerateCover, onDownloadCover, onCoverInvalid,
   images, imagesLoading, onGenerateImages,
@@ -288,18 +292,42 @@ export function ArticlePanel({
         <Button
           icon={<CloudUploadOutlined />}
           size="small"
-          type={publishReady ? 'primary' : 'default'}
+          type={publishReady && !publishPrepared ? 'primary' : 'default'}
           onClick={onPublish}
           loading={publishing}
         >
-          {publishReady ? '发布到头条' : '绑定头条号'}
+          {publishReady ? (publishPrepared ? '重新填入发布页' : '填入发布页') : '绑定头条号'}
         </Button>
+        {publishPrepared && (
+          <Button
+            icon={<CheckCircleOutlined />}
+            size="small"
+            danger
+            type="primary"
+            onClick={onConfirmPublish}
+            loading={confirmingPublish}
+          >
+            确认发布
+          </Button>
+        )}
         <Tag>{article.style}</Tag>
       </Space>
 
-      {!publishReady && (
+      {!publishReady ? (
         <div style={{ fontSize: 11, color: '#bbb', marginTop: -6, marginBottom: 14 }}>
           发布到头条需要先扫码绑定头条号；程序会打开发布页并填入内容，最终发布由你确认。
+        </div>
+      ) : publishPrepared ? (
+        <div style={{
+          fontSize: 12, color: '#d46b08', background: '#fffbe6',
+          border: '1px solid #ffe58f', borderRadius: 6,
+          padding: '6px 10px', marginTop: -6, marginBottom: 14,
+        }}>
+          发布页已填入内容。请在头条窗口检查标题、正文、封面和配图，确认无误后点「确认发布」。确认后会直接提交上线。
+        </div>
+      ) : (
+        <div style={{ fontSize: 11, color: '#bbb', marginTop: -6, marginBottom: 14 }}>
+          程序只填入内容，不会自动发布；检查无误后再点「确认发布」。
         </div>
       )}
 

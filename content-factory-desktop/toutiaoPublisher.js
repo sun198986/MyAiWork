@@ -1,8 +1,9 @@
 /**
  * 头条号半自动发布
  * - 扫码登录一次，登录态保存在本机
- * - 发布时打开发布页并填入标题/正文，由用户检查后手动点发布
- * - 不保存密码，不自动点发布，不绕过验证码
+ * - 发布时打开发布页并填入标题/正文/封面/配图
+ * - 用户在头条页面检查后，主动点应用内「确认发布」，程序才代点平台发布按钮
+ * - 不保存密码，不绕过验证码，不在用户确认前自动发布
  */
 const fs = require('fs');
 const path = require('path');
@@ -11,6 +12,7 @@ const os = require('os');
 const DATA_DIR = path.join(process.env.APPDATA || os.homedir(), 'ai-content-factory');
 const SESSION_PATH = path.join(DATA_DIR, 'toutiao-session.json');
 const SCREENSHOT_PATH = path.join(DATA_DIR, 'last-publish.png');
+const CONFIRM_SCREENSHOT_PATH = path.join(DATA_DIR, 'last-publish-result.png');
 const LOGIN_URL = 'https://mp.toutiao.com/auth/page/login';
 const PUBLISH_URL = 'https://mp.toutiao.com/profile_v4/graphic/publish';
 
@@ -19,6 +21,8 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 let loginState = { status: 'idle', message: '' };
 let loginTask = null;
 let publishBrowser = null;
+let publishContext = null;
+let publishPage = null;
 let lastPublish = { status: 'idle', message: '', at: null };
 
 function getChromium() {
@@ -52,6 +56,7 @@ function getStatus() {
     hasSession: hasSession(),
     login: loginState,
     lastPublish,
+    publishWindowOpen: Boolean(publishBrowser && publishBrowser.isConnected() && publishPage && !publishPage.isClosed()),
     sessionPath: SESSION_PATH,
   };
 }
@@ -456,6 +461,8 @@ async function publishArticle({ title, content, coverPath, images }) {
   if (publishBrowser) {
     await publishBrowser.close().catch(() => {});
     publishBrowser = null;
+    publishContext = null;
+    publishPage = null;
   }
 
   const browser = await chromium.launch({
@@ -465,12 +472,18 @@ async function publishArticle({ title, content, coverPath, images }) {
   });
   publishBrowser = browser;
   browser.on('disconnected', () => {
-    if (publishBrowser === browser) publishBrowser = null;
+    if (publishBrowser === browser) {
+      publishBrowser = null;
+      publishContext = null;
+      publishPage = null;
+    }
   });
 
   try {
     const context = await browser.newContext({ storageState: SESSION_PATH, viewport: null });
     const page = await context.newPage();
+    publishContext = context;
+    publishPage = page;
     await page.goto(PUBLISH_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForTimeout(6000);
     await page.bringToFront().catch(() => {});
@@ -516,7 +529,7 @@ async function publishArticle({ title, content, coverPath, images }) {
     const complete = filledTitle && filledBody && (!coverPath || coverUploaded) &&
       (!validImages.length || imagesInserted === validImages.length);
     const message = filledTitle && filledBody
-      ? `已打开头条号发布页并填入标题和正文${coverNote}${imagesNote}，请检查后手动点击发布（正文为纯文本，标题层级和加粗可在编辑器里补充）`
+      ? `已打开头条号发布页并填入标题和正文${coverNote}${imagesNote}。请在头条窗口检查，确认无误后回到应用点「确认发布」（正文为纯文本，标题层级和加粗可在编辑器里补充）`
       : '已打开头条号发布页，但自动填入不完整，请检查页面并手动粘贴（正文已尝试复制到剪贴板）';
 
     lastPublish = { status: complete ? 'ready' : 'partial', message, at: new Date().toISOString() };
@@ -524,6 +537,7 @@ async function publishArticle({ title, content, coverPath, images }) {
       ok: true,
       filledTitle,
       filledBody,
+      readyToConfirm: Boolean(filledTitle && filledBody),
       coverUploaded,
       coverError,
       imagesRequested: validImages.length,
@@ -535,16 +549,196 @@ async function publishArticle({ title, content, coverPath, images }) {
     };
   } catch (err) {
     await browser.close().catch(() => {});
-    if (publishBrowser === browser) publishBrowser = null;
+    if (publishBrowser === browser) {
+      publishBrowser = null;
+      publishContext = null;
+      publishPage = null;
+    }
     lastPublish = { status: 'error', message: err.message || '打开发布页失败', at: new Date().toISOString() };
     throw err;
   }
+}
+
+async function visibleExactButton(root, name) {
+  const buttons = root.getByRole('button', { name, exact: true });
+  const count = await buttons.count().catch(() => 0);
+  for (let i = count - 1; i >= 0; i--) {
+    const item = buttons.nth(i);
+    if (await item.isVisible().catch(() => false)) return item;
+  }
+  const texts = root.getByText(name, { exact: true });
+  const textCount = await texts.count().catch(() => 0);
+  for (let i = textCount - 1; i >= 0; i--) {
+    const item = texts.nth(i);
+    if (!(await item.isVisible().catch(() => false))) continue;
+    const clickable = await item.evaluate(el =>
+      Boolean(el.closest('button,[role="button"],a'))
+    ).catch(() => false);
+    if (clickable) return item;
+  }
+  return null;
+}
+
+async function findFinalPublishButton(page) {
+  const dialogs = page.locator('[role="dialog"]:visible, .byte-modal:visible, [class*="modal"]:visible');
+  const dialogCount = await dialogs.count().catch(() => 0);
+  for (let i = dialogCount - 1; i >= 0; i--) {
+    const dialog = dialogs.nth(i);
+    for (const name of ['确认发布', '发布', '确认', '确定']) {
+      const button = await visibleExactButton(dialog, name);
+      if (button) return button;
+    }
+  }
+  for (const name of ['确认发布', '发布']) {
+    const button = await visibleExactButton(page, name);
+    if (button) return button;
+  }
+  return null;
+}
+
+async function readPublishOutcome(page) {
+  if (!page || page.isClosed()) return { status: 'closed', text: '' };
+  const url = page.url();
+  if (url.includes('/auth/page/login')) return { status: 'login', text: '' };
+  let text = '';
+  try {
+    text = await page.locator('body').innerText({ timeout: 3000 });
+  } catch {}
+  if (/安全验证|验证码|滑块|请完成验证|操作频繁|验证失败/.test(text)) {
+    return { status: 'captcha', text };
+  }
+  if (/发布成功|发布完成|已发布|审核中|已提交审核|提交成功|发布申请已提交/.test(text)) {
+    return { status: 'success', text };
+  }
+  if (!url.includes('/graphic/publish')) {
+    return { status: 'navigated', text, url };
+  }
+  return { status: 'unknown', text };
+}
+
+async function waitForPublishOutcome(page, timeout = 30000) {
+  const started = Date.now();
+  let last = { status: 'unknown', text: '' };
+  while (Date.now() - started < timeout) {
+    last = await readPublishOutcome(page);
+    if (last.status !== 'unknown' && last.status !== 'closed') return last;
+    await page.waitForTimeout(700).catch(() => {});
+  }
+  return last;
+}
+
+async function waitForFinalPublishButton(context, fallbackPage, timeout = 12000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    const pages = context ? [...context.pages()].reverse() : [fallbackPage];
+    for (const page of pages) {
+      if (page.isClosed()) continue;
+      const button = await findFinalPublishButton(page);
+      if (button) return { page, button };
+    }
+    await fallbackPage.waitForTimeout(500).catch(() => {});
+  }
+  return null;
+}
+
+/**
+ * 用户在应用内确认后，代点头条的「预览并发布 / 发布」。
+ * 只在用户主动调用时执行；遇到验证码立即停止，不绕过。
+ */
+async function confirmPublish() {
+  if (!publishBrowser || !publishBrowser.isConnected() || !publishPage || publishPage.isClosed()) {
+    return { ok: false, error: '发布页已关闭，请先重新点「填入发布页」' };
+  }
+
+  const page = publishPage;
+  await page.bringToFront().catch(() => {});
+
+  // 点击前先检查是否已经出现验证码或登录失效
+  const before = await readPublishOutcome(page);
+  if (before.status === 'captcha') {
+    return { ok: false, error: '出现安全验证，请在头条窗口手动完成后再点「确认发布」' };
+  }
+  if (before.status === 'login') {
+    return { ok: false, error: '头条号登录已过期，请重新登录' };
+  }
+
+  let previewButton = page.locator('button.publish-btn-last').filter({ hasText: '预览并发布' }).first();
+  if (!(await previewButton.count().catch(() => 0)) || !(await previewButton.isVisible().catch(() => false))) {
+    previewButton = await visibleExactButton(page, '预览并发布');
+  }
+  if (!previewButton) {
+    previewButton = await visibleExactButton(page, '发布');
+  }
+  if (!previewButton) {
+    await page.screenshot({ path: CONFIRM_SCREENSHOT_PATH, fullPage: false }).catch(() => {});
+    return { ok: false, error: '未找到「预览并发布」按钮，请在头条窗口手动发布' };
+  }
+
+  try {
+    await previewButton.click({ timeout: 15000 });
+  } catch (err) {
+    return { ok: false, error: `点击「预览并发布」失败：${err.message || '按钮不可用'}` };
+  }
+  await page.waitForTimeout(2500);
+
+  const opened = await readPublishOutcome(page);
+  if (opened.status === 'captcha') {
+    await page.screenshot({ path: CONFIRM_SCREENSHOT_PATH, fullPage: false }).catch(() => {});
+    return { ok: false, error: '出现安全验证，请在头条窗口手动完成后再点「确认发布」' };
+  }
+  if (opened.status === 'success' || opened.status === 'navigated') {
+    const message = '文章已提交发布';
+    lastPublish = { status: 'published', message, at: new Date().toISOString() };
+    await page.screenshot({ path: CONFIRM_SCREENSHOT_PATH, fullPage: false }).catch(() => {});
+    return { ok: true, published: true, message, url: page.url(), screenshot: CONFIRM_SCREENSHOT_PATH };
+  }
+
+  const finalHit = await waitForFinalPublishButton(publishContext, page, 12000);
+  if (!finalHit) {
+    const outcome = await waitForPublishOutcome(page, 5000);
+    if (outcome.status === 'success' || outcome.status === 'navigated') {
+      const message = '文章已提交发布';
+      lastPublish = { status: 'published', message, at: new Date().toISOString() };
+      await page.screenshot({ path: CONFIRM_SCREENSHOT_PATH, fullPage: false }).catch(() => {});
+      return { ok: true, published: true, message, url: page.url(), screenshot: CONFIRM_SCREENSHOT_PATH };
+    }
+    await page.screenshot({ path: CONFIRM_SCREENSHOT_PATH, fullPage: false }).catch(() => {});
+    return {
+      ok: false,
+      error: outcome.status === 'captcha'
+        ? '出现安全验证，请在头条窗口手动完成后再点「确认发布」'
+        : '未找到最终发布确认按钮，请在头条窗口手动完成发布',
+    };
+  }
+
+  try {
+    await finalHit.button.click({ timeout: 15000 });
+  } catch (err) {
+    return { ok: false, error: `点击最终发布按钮失败：${err.message || '按钮不可用'}` };
+  }
+  const outcome = await waitForPublishOutcome(finalHit.page, 30000);
+  await finalHit.page.screenshot({ path: CONFIRM_SCREENSHOT_PATH, fullPage: false }).catch(() => {});
+
+  if (outcome.status === 'success' || outcome.status === 'navigated') {
+    const message = '文章已提交发布，请在头条后台确认审核状态';
+    lastPublish = { status: 'published', message, at: new Date().toISOString() };
+    return { ok: true, published: true, message, url: finalHit.page.url(), screenshot: CONFIRM_SCREENSHOT_PATH };
+  }
+  if (outcome.status === 'captcha') {
+    return { ok: false, error: '出现安全验证，请在头条窗口手动完成后再点「确认发布」' };
+  }
+  if (outcome.status === 'login') {
+    return { ok: false, error: '头条号登录已过期，请重新登录' };
+  }
+  return { ok: false, error: '已点击发布，但未检测到成功提示；请在头条窗口确认实际状态' };
 }
 
 async function closePublishWindow() {
   if (publishBrowser) {
     await publishBrowser.close().catch(() => {});
     publishBrowser = null;
+    publishContext = null;
+    publishPage = null;
   }
   return getStatus();
 }
@@ -555,5 +749,6 @@ module.exports = {
   startLogin,
   clearLogin,
   publishArticle,
+  confirmPublish,
   closePublishWindow,
 };
