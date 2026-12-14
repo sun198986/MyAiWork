@@ -23,3 +23,6 @@ Thumbs.db
 
 # 本机敏感数据（头条号登录态）
 toutiao-session.json
+
+# 本地运行日志
+content-factory-desktop/*.log
