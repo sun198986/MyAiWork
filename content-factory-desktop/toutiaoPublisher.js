@@ -13,8 +13,11 @@ const DATA_DIR = path.join(process.env.APPDATA || os.homedir(), 'ai-content-fact
 const SESSION_PATH = path.join(DATA_DIR, 'toutiao-session.json');
 const SCREENSHOT_PATH = path.join(DATA_DIR, 'last-publish.png');
 const CONFIRM_SCREENSHOT_PATH = path.join(DATA_DIR, 'last-publish-result.png');
+const MICRO_SCREENSHOT_PATH = path.join(DATA_DIR, 'last-micro-publish.png');
+const MICRO_CONFIRM_SCREENSHOT_PATH = path.join(DATA_DIR, 'last-micro-publish-result.png');
 const LOGIN_URL = 'https://mp.toutiao.com/auth/page/login';
 const PUBLISH_URL = 'https://mp.toutiao.com/profile_v4/graphic/publish';
+const MICRO_PUBLISH_URL = 'https://mp.toutiao.com/profile_v4/weitoutiao/publish';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -23,6 +26,7 @@ let loginTask = null;
 let publishBrowser = null;
 let publishContext = null;
 let publishPage = null;
+let publishMode = 'article'; // article | micro
 let lastPublish = { status: 'idle', message: '', at: null };
 
 function getChromium() {
@@ -414,6 +418,7 @@ async function publishArticle({ title, content, coverPath, images }) {
   if (!hasSession()) throw new Error('请先登录头条号');
   if (!title || !String(title).trim()) throw new Error('标题为空');
   if (!content || !String(content).trim()) throw new Error('正文为空');
+  publishMode = 'article';
 
   // 去掉 Markdown 分隔线和多余空行，避免把 --- 填进编辑器
   const cleanContent = String(content)
@@ -559,6 +564,107 @@ async function publishArticle({ title, content, coverPath, images }) {
   }
 }
 
+/**
+ * 打开微头条发布页并填入内容，不点击「发布」。
+ * 用户在应用内确认后，才由 confirmMicroPublish 代点发布。
+ */
+async function publishMicroPost({ content }) {
+  if (!hasSession()) throw new Error('请先登录头条号');
+
+  const cleanContent = String(content || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (!cleanContent) throw new Error('微头条内容为空');
+  if (cleanContent.length > 2000) throw new Error('微头条内容超过 2000 字，请删减后再试');
+
+  publishMode = 'micro';
+
+  const chromium = getChromium();
+  if (publishBrowser) {
+    await publishBrowser.close().catch(() => {});
+    publishBrowser = null;
+    publishContext = null;
+    publishPage = null;
+  }
+
+  const browser = await chromium.launch({
+    channel: 'msedge',
+    headless: false,
+    args: ['--start-maximized'],
+  });
+  publishBrowser = browser;
+  browser.on('disconnected', () => {
+    if (publishBrowser === browser) {
+      publishBrowser = null;
+      publishContext = null;
+      publishPage = null;
+    }
+  });
+
+  try {
+    const context = await browser.newContext({ storageState: SESSION_PATH, viewport: null });
+    const page = await context.newPage();
+    publishContext = context;
+    publishPage = page;
+    await page.goto(MICRO_PUBLISH_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForTimeout(6000);
+    await page.bringToFront().catch(() => {});
+
+    if (page.url().includes('/auth/page/login')) {
+      try { fs.unlinkSync(SESSION_PATH); } catch {}
+      loginState = { status: 'error', message: '头条号登录已过期，请重新登录' };
+      throw new Error('头条号登录已过期，请重新登录');
+    }
+
+    // 首次进入时右下角有位置提示，不影响输入，顺手关掉
+    const guide = await findVisible(page, ['button:has-text("我知道了")', 'text=我知道了']);
+    if (guide) await guide.locator.click({ timeout: 3000 }).catch(() => {});
+
+    const editor = await findVisible(page, [
+      '.ProseMirror',
+      '[contenteditable="true"]',
+      '[class*="editor"] [contenteditable="true"]',
+    ]);
+    if (!editor) throw new Error('未找到微头条输入框，请在头条窗口手动粘贴');
+
+    await editor.locator.click();
+    await page.keyboard.insertText(cleanContent);
+    await page.waitForTimeout(1500);
+
+    const typed = await editor.locator
+      .evaluate(el => String(el.innerText || el.textContent || ''))
+      .catch(() => '');
+    const filledBody = typed.replace(/\s/g, '').length > 0;
+
+    await page.screenshot({ path: MICRO_SCREENSHOT_PATH, fullPage: false }).catch(() => {});
+
+    const message = filledBody
+      ? `已打开微头条发布页并填入内容（约 ${cleanContent.length} 字）。请在头条窗口检查，确认无误后回到应用点「确认发布」，才会真正提交。`
+      : '已打开微头条发布页，但自动填入未成功，请在头条窗口手动粘贴';
+    lastPublish = { status: filledBody ? 'ready' : 'partial', message, at: new Date().toISOString() };
+
+    return {
+      ok: true,
+      filledBody,
+      readyToConfirm: filledBody,
+      message,
+      url: page.url(),
+      screenshot: MICRO_SCREENSHOT_PATH,
+      charCount: cleanContent.length,
+    };
+  } catch (err) {
+    await browser.close().catch(() => {});
+    if (publishBrowser === browser) {
+      publishBrowser = null;
+      publishContext = null;
+      publishPage = null;
+    }
+    lastPublish = { status: 'error', message: err.message || '打开微头条发布页失败', at: new Date().toISOString() };
+    throw err;
+  }
+}
+
 async function visibleExactButton(root, name) {
   const buttons = root.getByRole('button', { name, exact: true });
   const count = await buttons.count().catch(() => 0);
@@ -610,6 +716,13 @@ async function readPublishOutcome(page) {
   if (/发布成功|发布完成|已发布|审核中|已提交审核|提交成功|发布申请已提交/.test(text)) {
     return { status: 'success', text };
   }
+  if (publishMode === 'micro') {
+    // 微头条发布页和文章发布页 URL 不同，不能沿用文章的跳转判断
+    if (!url.includes('/weitoutiao/publish')) {
+      return { status: 'navigated', text, url };
+    }
+    return { status: 'unknown', text };
+  }
   if (!url.includes('/graphic/publish')) {
     return { status: 'navigated', text, url };
   }
@@ -642,16 +755,106 @@ async function waitForFinalPublishButton(context, fallbackPage, timeout = 12000)
 }
 
 /**
+ * 微头条的最终提交。仅在用户于应用内确认后调用。
+ * 点击后如果出现二次确认弹窗，只在弹窗内点击，避免重复触发页面主按钮。
+ */
+async function confirmMicroPublish(page) {
+  const before = await readPublishOutcome(page);
+  if (before.status === 'captcha') {
+    return { ok: false, error: '出现安全验证，请在头条窗口手动完成后再点「确认发布」' };
+  }
+  if (before.status === 'login') {
+    return { ok: false, error: '头条号登录已过期，请重新登录' };
+  }
+
+  let publishButton = page.locator('button.publish-content').first();
+  const hasPrimary =
+    (await publishButton.count().catch(() => 0)) > 0 &&
+    (await publishButton.isVisible().catch(() => false));
+  if (!hasPrimary) publishButton = await visibleExactButton(page, '发布');
+  if (!publishButton) {
+    await page.screenshot({ path: MICRO_CONFIRM_SCREENSHOT_PATH, fullPage: false }).catch(() => {});
+    return { ok: false, error: '未找到微头条「发布」按钮，请在头条窗口手动发布' };
+  }
+
+  try {
+    await publishButton.click({ timeout: 15000 });
+  } catch (err) {
+    return { ok: false, error: `点击「发布」失败：${err.message || '按钮不可用'}` };
+  }
+  await page.waitForTimeout(2500);
+
+  let outcome = await readPublishOutcome(page);
+  if (outcome.status === 'captcha') {
+    await page.screenshot({ path: MICRO_CONFIRM_SCREENSHOT_PATH, fullPage: false }).catch(() => {});
+    return { ok: false, error: '出现安全验证，请在头条窗口手动完成后再点「确认发布」' };
+  }
+  if (outcome.status === 'login') {
+    return { ok: false, error: '头条号登录已过期，请重新登录' };
+  }
+
+  // 有的账号/时段会弹出二次确认框，只在这个弹窗里点
+  const dialogs = page.locator('[role="dialog"]:visible, .byte-modal:visible, [class*="modal"]:visible');
+  const dialogCount = await dialogs.count().catch(() => 0);
+  for (let i = dialogCount - 1; i >= 0; i--) {
+    const dialog = dialogs.nth(i);
+    let confirmButton = null;
+    for (const name of ['确认发布', '发布', '确认', '确定']) {
+      confirmButton = await visibleExactButton(dialog, name);
+      if (confirmButton) break;
+    }
+    if (confirmButton) {
+      try {
+        await confirmButton.click({ timeout: 15000 });
+      } catch (err) {
+        return { ok: false, error: `点击确认框「发布」失败：${err.message || '按钮不可用'}` };
+      }
+      await page.waitForTimeout(2000);
+      break;
+    }
+  }
+
+  outcome = await waitForPublishOutcome(page, 30000);
+  await page.screenshot({ path: MICRO_CONFIRM_SCREENSHOT_PATH, fullPage: false }).catch(() => {});
+
+  if (outcome.status === 'success' || outcome.status === 'navigated') {
+    const message = '微头条已提交发布，请在头条后台确认审核状态';
+    lastPublish = { status: 'published', message, at: new Date().toISOString() };
+    return { ok: true, published: true, message, url: page.url(), screenshot: MICRO_CONFIRM_SCREENSHOT_PATH };
+  }
+  if (outcome.status === 'captcha') {
+    return { ok: false, error: '出现安全验证，请在头条窗口手动完成后再点「确认发布」' };
+  }
+  if (outcome.status === 'login') {
+    return { ok: false, error: '头条号登录已过期，请重新登录' };
+  }
+  return { ok: false, error: '已点击发布，但未检测到成功提示；请在头条窗口确认实际状态' };
+}
+
+/**
  * 用户在应用内确认后，代点头条的「预览并发布 / 发布」。
  * 只在用户主动调用时执行；遇到验证码立即停止，不绕过。
  */
-async function confirmPublish() {
+async function confirmPublish(options = {}) {
+  const expectedMode = options.mode;
+  if (expectedMode && expectedMode !== publishMode) {
+    return {
+      ok: false,
+      error: expectedMode === 'micro'
+        ? '当前头条窗口不是微头条发布页，请重新点「填入头条发布页」'
+        : '当前头条窗口是微头条发布页，请重新点「填入发布页」',
+    };
+  }
   if (!publishBrowser || !publishBrowser.isConnected() || !publishPage || publishPage.isClosed()) {
     return { ok: false, error: '发布页已关闭，请先重新点「填入发布页」' };
   }
 
   const page = publishPage;
   await page.bringToFront().catch(() => {});
+
+  if (publishMode === 'micro') {
+    return confirmMicroPublish(page);
+  }
 
   // 点击前先检查是否已经出现验证码或登录失效
   const before = await readPublishOutcome(page);
@@ -749,6 +952,7 @@ module.exports = {
   startLogin,
   clearLogin,
   publishArticle,
+  publishMicroPost,
   confirmPublish,
   closePublishWindow,
 };

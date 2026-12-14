@@ -18,9 +18,10 @@
 - 调用本地 magpie 网关（百炼 Token Plan）生成文章
 - 生成主题封面和正文配图
 - 发布前做查重、法律风险、事实风险预检
+- **日常微头条**：每天随机 3 个日常生活灵感，AI 生成 3 条 120-280 字微头条，选中编辑后可半自动填入微头条发布页
 - **半自动发布到头条号**：程序打开发布页并填入标题、正文、封面、配图；用户在应用内点「确认发布」后，程序才代点平台发布按钮
 - 启动后驻留 Windows 任务栏托盘；关闭应用窗口后服务继续在后台运行，可从托盘重新打开或退出
-- 左侧图标导航：内容发现（全网热榜、选题灵感）与头条运营（头条热榜、本地投稿、账号与发布）
+- 左侧图标导航：内容发现（全网热榜、选题灵感）与头条运营（头条热榜、日常微头条、本地投稿、账号与发布）
 - 5 套主题（经典蓝 / 葡萄紫 / 薄荷绿 / 暖阳橙 / 自定义取色），在「设置 → 界面主题」即时切换并保存在本机
 
 技术栈：Vite 4 + React 18 + TypeScript + Ant Design 5；Node.js 负责本地静态服务和 API；Playwright Core + 系统 Edge 负责封面/配图渲染和头条发布。
@@ -103,6 +104,7 @@ content-factory-desktop/
 │  ├─ types.ts              # HotTopic / Article 等类型
 │  ├─ components/
 │  │  ├─ ArticlePanel.tsx   # 文章、封面、配图、发布前检查 UI
+│  │  ├─ MicroPostWorkspace.tsx # 日常微头条：灵感、3 条备选、编辑与发布
 │  │  ├─ ToutiaoAccountPanel.tsx # 头条号登录、发布进度、定时写稿
 │  │  ├─ HotTopicPanel.tsx
 │  │  ├─ TopicIdeaPanel.tsx
@@ -111,6 +113,7 @@ content-factory-desktop/
 │  └─ services/
 │     ├─ hotTopics.ts
 │     ├─ generator.ts       # 文章生成与 Markdown 解析
+│     ├─ microPost.ts       # 日常灵感库、微头条生成与话题标签规范化
 │     ├─ review.ts          # 发布前检查
 │     ├─ cover.ts           # 封面 API 客户端
 │     ├─ articleImages.ts   # 配图 API 客户端
@@ -137,7 +140,8 @@ content-factory-desktop/
 | `POST /api/publish/toutiao/logout` | 退出并删除本地登录态 |
 | `POST /api/publish/toutiao/close` | 关闭发布窗口 |
 | `POST /api/publish/toutiao/publish` | 打开发布页并填入内容 |
-| `POST /api/publish/toutiao/confirm` | 用户确认后，代点平台最终发布按钮 |
+| `POST /api/publish/toutiao/micro` | 打开微头条发布页并填入短内容（不点发布） |
+| `POST /api/publish/toutiao/confirm` | 用户确认后，代点平台最终发布按钮（需带 `mode`） |
 | `/api/llm/*` | 转发到本地 magpie |
 | `/api/toutiao`、`/api/weibo`、`/api/douyin`、`/api/zhihu`、`/api/bilibili` | 热榜代理 |
 
@@ -152,7 +156,10 @@ content-factory-desktop/
 ├─ covers\                 # 主题封面 PNG
 ├─ article-images\         # 正文配图 PNG
 ├─ toutiao-session.json    # 头条号登录态（敏感，仅本机）
-└─ last-publish.png        # 最近一次发布页截图
+├─ last-publish.png        # 最近一次文章发布页截图
+├─ last-publish-result.png # 文章确认发布后的截图
+├─ last-micro-publish.png  # 最近一次微头条发布页截图
+└─ last-micro-publish-result.png # 微头条确认发布后的截图
 ```
 
 ### 迁移时
@@ -204,11 +211,26 @@ content-factory-desktop/
 9. 确认发布后截图保存到 `%APPDATA%\ai-content-factory\last-publish-result.png`
 10. **没有用户点「确认发布」就不会提交文章**
 
+### 微头条发布（日常微头条）
+
+入口：`toutiaoPublisher.js` 的 `publishMicroPost({ content })` 和 `confirmPublish({ mode: 'micro' })`。
+
+1. 应用内先选一条 120-280 字的日常微头条，可继续编辑
+2. 用户点「填入头条发布页」后，程序启动有头 Edge，打开 `https://mp.toutiao.com/profile_v4/weitoutiao/publish`
+3. 关掉位置引导提示，定位 `.ProseMirror` 输入框，`insertText` 整段文字（话题标签按 `#话题#` 规范化）
+4. 截图保存到 `%APPDATA%\ai-content-factory\last-micro-publish.png`，**不点「发布」**
+5. 用户在应用内点「确认发布」并完成二次确认后，`confirmPublish` 才查找 `button.publish-content` 并点击；若弹出二次确认框，只在弹窗内点「发布/确认」
+6. 成功后截图保存到 `last-micro-publish-result.png`
+7. `publishMode` 区分 `article` / `micro`；确认接口必须带 `mode`，窗口类型不匹配时直接拒绝，避免把文章确认点到微头条窗口
+
+**注意：微头条没有“预览并发布”步骤，点「发布」就是直接提交上线。**
+
 ---
 
 ## 9. 安全边界（重要，不要改）
 
 - 只做用户确认后的发布：可以打开发布页、填标题/正文/封面/配图；**没有用户主动点「确认发布」并通过二次确认，不得点击平台最终发布按钮**
+- 微头条没有预览步骤：用户确认后点击的就是最终「发布」，应用内二次确认必须明确提示“会直接提交上线”
 - 点击确认后文章会直接提交上线，发布后可能只能删除/撤回，不能撤销
 - 遇到验证码立即停止并提示用户手动处理，不绕过验证码
 - 不保存头条密码
@@ -254,10 +276,16 @@ content-factory-desktop/
    托盘由 `tray.ps1` 通过 `System.Windows.Forms.NotifyIcon` 创建，`start.js` 用 `-EncodedCommand` 启动它，避免中文乱码。托盘进程会监视父进程 PID，Node 退出后自动清理。若任务栏开启了自动隐藏，或图标被收进 `^` 溢出区，需要先展开/拖出任务栏才能看到。
 
 12. **页面导航集中在 App.tsx 的 AppView**
-   `view` 取 `hot` / `idea` / `toutiao-hot` / `toutiao-local` / `toutiao-account`。新增页面时同步更新 `VIEW_META` 和左侧图标导航；头条热榜固定用 `activePlatform = '头条'`，不要直接依赖 `platform` 状态。
+   `view` 取 `hot` / `idea` / `toutiao-hot` / `toutiao-micro` / `toutiao-local` / `toutiao-account`。新增页面时同步更新 `VIEW_META` 和左侧图标导航；头条热榜固定用 `activePlatform = '头条'`，不要直接依赖 `platform` 状态。
 
 13. **主题色由 CSS 变量驱动**
    `theme.tsx` 定义 4 套预设主题和 1 个自定义主题，`AppThemeProvider` 会写入 `--primary`、`--app-bg`、`--sidebar-bg`、`--primary-soft` 到 `document.documentElement`（浅色由 `color-mix` 从主色推导，自定义颜色也能自动配套）。自定义颜色保存在 `localStorage.cf_theme_custom`，当前主题保存在 `cf_theme`。自定义组件请优先使用这些变量和 `--surface` / `--border` / `--text-*`，不要写死白色或灰色，否则切换主题时会不协调。Ant Design 的主色通过 ConfigProvider 同步。
+
+14. **微头条发布页结构**
+   编辑器仍是 `.ProseMirror`，发布按钮是 `button.publish-content`（文案「发布」），页面没有标题输入框。微头条上限 2000 字，话题标签建议写成 `#话题#`；程序会把结尾整行的 `#标签` 规范化为 `#标签#`。头条改版后优先重新检查这两个选择器。
+
+15. **文章和微头条发布窗口不能混用**
+   `publishMode` 会记录当前窗口是 `article` 还是 `micro`；确认接口必须带 `mode`。用户先填文章、再填微头条后，文章页的「确认发布」会被拒绝并提示重新填入，避免误点。前端 `MicroPostWorkspace` 的草稿存在 `localStorage`（`cf_micro_*`），按当天日期重置。
 
 ---
 
@@ -276,7 +304,9 @@ content-factory-desktop/
 - 头条半自动发布（标题、正文、封面、配图）
 - 应用内「确认发布」：用户检查后二次确认，程序才代点平台发布按钮
 - 任务栏托盘：双击打开窗口、关闭窗口后台继续运行、右键退出
-- 左侧图标导航：「内容发现」全网热榜/选题灵感，「头条运营」头条热榜/本地投稿/账号与发布
+- 日常微头条：每天 3 个日常生活灵感，一次生成 3 条 120-280 字备选，可编辑、复制、换灵感
+- 微头条半自动发布：自动填入头条微头条发布页，应用内二次确认后才提交；支持文章/微头条发布窗口模式隔离
+- 左侧图标导航：「内容发现」全网热榜/选题灵感，「头条运营」头条热榜/微头条/本地投稿/账号与发布
 - 仿企业后台的卡片式布局：浅色背景、白色圆角卡片、图标侧栏
 - 5 套主题：经典蓝、葡萄紫、薄荷绿、暖阳橙，以及可自由取色的「自定义」，设置内即时切换并持久化
 - 头条运营集中管理：头条号登录、发布进度、定时写稿

@@ -302,8 +302,17 @@ function startServer() {
           .catch(err => send(400, { error: err.message || '打开发布页失败' }));
         return;
       }
+      if (action === 'micro' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => publisher.publishMicroPost(body))
+          .then(result => send(200, result))
+          .catch(err => send(400, { error: err.message || '打开微头条发布页失败' }));
+        return;
+      }
       if (action === 'confirm' && req.method === 'POST') {
-        publisher.confirmPublish()
+        readJsonBody(req)
+          .catch(() => ({}))
+          .then(body => publisher.confirmPublish(body || {}))
           .then(result => send(result.ok ? 200 : 400, result))
           .catch(err => send(400, { error: err.message || '确认发布失败' }));
         return;

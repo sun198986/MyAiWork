@@ -46,6 +46,16 @@ export interface ConfirmPublishResult {
   screenshot?: string
 }
 
+export interface MicroPublishResult {
+  ok: boolean
+  filledBody: boolean
+  readyToConfirm?: boolean
+  message: string
+  url: string
+  screenshot?: string
+  charCount?: number
+}
+
 async function request<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown): Promise<T> {
   const resp = await fetch(`/api/publish/toutiao/${path}`, {
     method,
@@ -78,9 +88,14 @@ export function publishToToutiao(
   return request<PublishResult>('publish', 'POST', { title, content, coverPath, images })
 }
 
-/** 用户在应用内确认后，代点头条的最终发布按钮 */
-export function confirmToutiaoPublish(): Promise<ConfirmPublishResult> {
-  return request<ConfirmPublishResult>('confirm', 'POST')
+/** 打开微头条发布页并填入内容（不会点击发布） */
+export function publishMicroPost(content: string): Promise<MicroPublishResult> {
+  return request<MicroPublishResult>('micro', 'POST', { content })
+}
+
+/** 用户在应用内确认后，代点头条的最终发布按钮（mode 防止文章/微头条窗口混用） */
+export function confirmToutiaoPublish(mode: 'article' | 'micro' = 'article'): Promise<ConfirmPublishResult> {
+  return request<ConfirmPublishResult>('confirm', 'POST', { mode })
 }
 
 /** 把 Markdown 转成适合粘贴进富文本编辑器的纯文本 */

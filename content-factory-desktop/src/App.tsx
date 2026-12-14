@@ -8,6 +8,7 @@ import {
   FireOutlined, EditOutlined, SettingOutlined,
   ThunderboltOutlined, ReloadOutlined, BookOutlined,
   RocketOutlined, UserOutlined, BulbOutlined, EnvironmentOutlined,
+  MessageOutlined,
 } from '@ant-design/icons'
 import { HotTopicPanel } from './components/HotTopicPanel'
 import { TopicIdeaPanel } from './components/TopicIdeaPanel'
@@ -15,6 +16,7 @@ import { LocalPanel } from './components/LocalPanel'
 import { ToutiaoAccountModal } from './components/ToutiaoAccountModal'
 import { ToutiaoAccountPanel } from './components/ToutiaoAccountPanel'
 import { ArticlePanel } from './components/ArticlePanel'
+import { MicroPostWorkspace } from './components/MicroPostWorkspace'
 import { useAppTheme, THEME_PRESETS } from './theme'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
 import { fetchLocalTopics } from './services/localFeed'
@@ -47,12 +49,13 @@ const PLATFORM_ICON: Record<Platform, string> = {
   '头条': '🔥', '微博': '💬', '抖音': '🎵', '知乎': '📘', 'B站': '📺',
 }
 
-type AppView = 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-local' | 'toutiao-account'
+type AppView = 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-micro' | 'toutiao-local' | 'toutiao-account'
 
 const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
   hot: { title: '全网热榜', subtitle: '多平台热点，选中即可写稿' },
   idea: { title: '选题灵感', subtitle: '关键词联想与推荐选题' },
   'toutiao-hot': { title: '头条热榜', subtitle: '头条实时热点与娱乐写稿' },
+  'toutiao-micro': { title: '日常微头条', subtitle: '每天 3 条生活灵感，确认后再发布' },
   'toutiao-local': { title: '本地投稿', subtitle: '头条本地频道，带同城话题' },
   'toutiao-account': { title: '账号与发布', subtitle: '头条号登录、发布进度与定时写稿' },
 }
@@ -780,6 +783,7 @@ export default function App() {
             <NavItem icon={<BulbOutlined />} label="灵感" active={view === 'idea'} onClick={() => openView('idea')} />
             <div style={{ height: 1, background: 'color-mix(in srgb, var(--primary) 12%, transparent)', margin: '8px 14px' }} />
             <NavItem icon={<RocketOutlined />} label="头条" active={view === 'toutiao-hot'} onClick={() => openView('toutiao-hot')} />
+            <NavItem icon={<MessageOutlined />} label="微头条" active={view === 'toutiao-micro'} onClick={() => openView('toutiao-micro')} />
             <NavItem icon={<EnvironmentOutlined />} label="本地" active={view === 'toutiao-local'} onClick={() => openView('toutiao-local')} />
             <NavItem icon={<UserOutlined />} label="账号" active={view === 'toutiao-account'} onClick={() => openView('toutiao-account')} />
           </nav>
@@ -862,6 +866,14 @@ export default function App() {
         </Header>
 
       <Content style={{ display: 'flex', flex: 1, overflow: 'hidden', background: 'transparent', padding: '0 24px 20px', gap: 16 }}>
+        {view === 'toutiao-micro' ? (
+          <MicroPostWorkspace
+            apiKey={apiKey}
+            model={model}
+            connected={Boolean(publishStatus?.hasSession)}
+            onOpenAccount={() => openView('toutiao-account')}
+          />
+        ) : (<>
         {/* ══ 左：热点列表 ══ */}
         <div className="app-card" style={{
           width: 340, flexShrink: 0,
@@ -1020,6 +1032,7 @@ export default function App() {
             />
           </div>
         </div>
+        </>)}
       </Content>
       </Layout>
 
