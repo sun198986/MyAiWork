@@ -120,16 +120,50 @@ function normalizeReview(raw: any, model: string): ArticleReview {
   }
 }
 
-/** 发布前预检：查重（文本特征）+ 法律风险 + 事实风险 + 可发表性。AI 不可用时自动降级为本地规则预检。 */
-export async function reviewArticle(
-  article: Article,
+function buildMicroPrompt(title: string, content: string): string {
+  return `这是一条今日头条「微头条」，不是长文章。内容偏日常生活分享，可能带 #话题# 标签。
+请对它做「发布前预检」，只输出一个 JSON 对象，不要输出任何其他文字或 Markdown 代码块。
+
+【话题/角度】${title || '日常分享'}
+【微头条正文】
+${content.slice(0, 3000)}
+
+请检查以下四项：
+
+1. 查重（文本特征预检）：是否存在逐字抄袭、洗稿、网上流传的段子/模板化金句、大段引用未标注。列出最多 5 条疑似高风险原句；没有则给空数组。你无法访问知网/维普等数据库，请在 note 中说明这只是文本预检。
+
+2. 法律风险：重点核查——
+- 名誉权/隐私权/肖像权：真实人物（同事、家人、路人、商家）的负面描述或私生活细节；单位、小区、车牌等可识别信息
+- 著作权：大段引用歌词、段子、他人作品未标注
+- 广告法：绝对化用语、虚假宣传、导流促销
+- 医疗、金融、投资建议：确定性结论或荐药/荐股
+- 未成年人隐私与个人信息泄露
+逐条给出 type、level（高/中/低）、detail、fix。
+
+3. 事实风险：无法核实的数据、时间、人物、机构、地点、价格、政策；把个人推测写成确定事实；编造“专家说/数据显示”等信源。日常感受和主观看法不算事实问题。逐条给出 type、level、detail、fix。
+
+4. 可发表性：给出 publishable（true/false）、verdict（只能是「可发表」「修改后可发表」「不建议发表」）、summary（一句话结论）、checklist（发表前必须做的事，字符串数组）。
+
+要求：法律和事实两项各最多 3 条，detail 与 fix 各不超过 60 字，checklist 最多 5 条。只输出 JSON，不要解释。
+
+严格按以下 JSON 结构输出：
+{"plagiarism":{"risk":"低|中|高","note":"...","suspects":["..."]},"legal":{"risk":"低|中|高","issues":[{"type":"...","level":"高|中|低","detail":"...","fix":"..."}]},"facts":{"risk":"低|中|高","issues":[]},"publishable":true,"verdict":"可发表|修改后可发表|不建议发表","summary":"...","checklist":["..."]}`
+}
+
+/**
+ * 发布前预检：查重（文本特征）+ 法律风险 + 事实风险 + 可发表性。
+ * AI 不可用时自动降级为本地规则预检。
+ */
+async function runReview(
+  prompt: string,
+  articleForLocal: Article,
   model: ModelChoice,
   apiKey: string,
 ): Promise<ArticleReview> {
-  if (!article.content?.trim()) throw new Error('文章内容为空')
+  if (!articleForLocal.content?.trim()) throw new Error('内容为空')
 
   const localFallback = (reason: string) =>
-    buildLocalReview(article, `AI 审核暂不可用（${reason}），以下为本地规则预检结果。`)
+    buildLocalReview(articleForLocal, `AI 审核暂不可用（${reason}），以下为本地规则预检结果。`)
 
   if (!apiKey) return localFallback('未配置网关 Token')
 
@@ -138,7 +172,7 @@ export async function reviewArticle(
     model: dsModel,
     messages: [
       { role: 'system', content: REVIEW_SYSTEM },
-      { role: 'user', content: buildPrompt(article) },
+      { role: 'user', content: prompt },
     ],
     max_tokens: 2600,
     temperature: 0.2,
@@ -200,4 +234,32 @@ export async function reviewArticle(
   }
 
   return localFallback(lastError)
+}
+
+/** 文章发布前预检 */
+export async function reviewArticle(
+  article: Article,
+  model: ModelChoice,
+  apiKey: string,
+): Promise<ArticleReview> {
+  return runReview(buildPrompt(article), article, model, apiKey)
+}
+
+/** 微头条发布前预检：更关注真实人物隐私、网上段子/金句和编造的具体细节 */
+export async function reviewMicroPost(
+  input: { title?: string; content: string },
+  model: ModelChoice,
+  apiKey: string,
+): Promise<ArticleReview> {
+  const pseudoArticle: Article = {
+    title: input.title || '日常微头条',
+    content: input.content,
+    style: '日常随记',
+    topic: input.title || '日常微头条',
+    source: '日常微头条',
+    hotValue: 0,
+    model: '',
+    createdAt: new Date().toISOString(),
+  }
+  return runReview(buildMicroPrompt(input.title || '', input.content), pseudoArticle, model, apiKey)
 }
