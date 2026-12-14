@@ -11,6 +11,7 @@ export interface PublishStatus {
     message: string
     at: string | null
   }
+  publishWindowOpen?: boolean
   sessionPath?: string
 }
 
@@ -25,6 +26,7 @@ export interface PublishResult {
   ok: boolean
   filledTitle: boolean
   filledBody: boolean
+  readyToConfirm?: boolean
   coverUploaded?: boolean
   coverError?: string
   imagesRequested?: number
@@ -32,6 +34,15 @@ export interface PublishResult {
   imageErrors?: string[]
   message: string
   url: string
+  screenshot?: string
+}
+
+export interface ConfirmPublishResult {
+  ok: boolean
+  published?: boolean
+  message?: string
+  error?: string
+  url?: string
   screenshot?: string
 }
 
@@ -65,6 +76,11 @@ export function publishToToutiao(
   images?: PublishImage[],
 ): Promise<PublishResult> {
   return request<PublishResult>('publish', 'POST', { title, content, coverPath, images })
+}
+
+/** 用户在应用内确认后，代点头条的最终发布按钮 */
+export function confirmToutiaoPublish(): Promise<ConfirmPublishResult> {
+  return request<ConfirmPublishResult>('confirm', 'POST')
 }
 
 /** 把 Markdown 转成适合粘贴进富文本编辑器的纯文本 */
