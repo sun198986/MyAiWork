@@ -576,9 +576,18 @@ export function ArticlePanel({
         background: 'var(--surface)', padding: '32px 40px', borderRadius: 12,
         border: '1px solid var(--border)', minHeight: 400,
       }}>
-        <Title level={2} style={{ marginBottom: 24, fontSize: 24, lineHeight: 1.4 }}>
+        <Title level={2} style={{ marginBottom: article.activity ? 12 : 24, fontSize: 24, lineHeight: 1.4 }}>
           {article.title}
         </Title>
+        {article.activity && (
+          <div style={{ marginBottom: 20, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <Tag color="volcano" style={{ marginInlineEnd: 0 }}>
+              本地投稿活动 · {article.activity.taskTitle}
+            </Tag>
+            <Tag style={{ marginInlineEnd: 0 }}>{article.activity.topic}</Tag>
+            {article.localCity && <Tag style={{ marginInlineEnd: 0 }}>{article.localCity}</Tag>}
+          </div>
+        )}
         <div className="article-content">
           {renderArticleBody(contentWithoutTitle, images)}
         </div>

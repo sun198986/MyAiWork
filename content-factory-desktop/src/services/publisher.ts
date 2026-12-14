@@ -84,13 +84,14 @@ export function publishToToutiao(
   content: string,
   coverPath?: string,
   images?: PublishImage[],
+  activityTag?: string,
 ): Promise<PublishResult> {
-  return request<PublishResult>('publish', 'POST', { title, content, coverPath, images })
+  return request<PublishResult>('publish', 'POST', { title, content, coverPath, images, activityTag })
 }
 
 /** 打开微头条发布页并填入内容（不会点击发布） */
-export function publishMicroPost(content: string): Promise<MicroPublishResult> {
-  return request<MicroPublishResult>('micro', 'POST', { content })
+export function publishMicroPost(content: string, activityTag?: string): Promise<MicroPublishResult> {
+  return request<MicroPublishResult>('micro', 'POST', { content, activityTag })
 }
 
 /** 用户在应用内确认后，代点头条的最终发布按钮（mode 防止文章/微头条窗口混用） */

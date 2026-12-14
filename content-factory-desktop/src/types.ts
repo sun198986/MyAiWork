@@ -20,6 +20,8 @@ export interface Article {
   model: string
   /** 本地投稿城市 */
   localCity?: string
+  /** 参加的本地投稿活动任务 */
+  activity?: import('./services/localActivity').LocalActivityContext
   usage?: {
     inputTokens: number
     outputTokens: number

@@ -1,4 +1,6 @@
 import type { Article, WritingStyle, ModelChoice } from '../types'
+import { LOCAL_ACTIVITY } from './localActivity'
+import type { LocalActivityContext } from './localActivity'
 
 // 通过本地 start.js 代理转发到 magpie 网关（百炼 Token Plan 月订阅）
 const LLM_ENDPOINT = '/api/llm/chat/completions'
@@ -45,6 +47,7 @@ export async function generateArticle(
   model: ModelChoice,
   apiKey: string,
   localCity?: string,
+  activity?: LocalActivityContext,
 ): Promise<Article> {
   if (!apiKey) {
     return { title: topic, content: '', style, topic, source, hotValue, model, localCity, createdAt: '', error: '请先设置 API Key' }
@@ -62,12 +65,27 @@ export async function generateArticle(
 - 如果话题本身是全国性的，必须找到它与${localCity}的具体连接点，不要只做泛泛评论
 - 结尾单独列出 2-3 个可添加的同城话题标签，例如 #${localCity}身边事# #${localCity}生活#` : ''
 
+  const activityGuide = activity ? `
+
+【头条本地投稿活动】
+活动名称：${activity.name}
+参加任务：${activity.taskTitle}
+活动话题：${activity.topic}
+任务要求：${activity.requirement}
+
+请务必：
+- 从${localCity || '本地'}人的视角写，写清具体时间、地点、人物或场景，以及前后变化或事情经过
+- 只写真实可核实的内容，不编造人物、数据、事件、对话，不写网传爆料和未经证实的指控
+- 不要把活动规则写进正文，不要写成攻略软广或模板套话
+- 只使用 ${activity.topic} 这一个任务话题，不要带其他活动任务话题
+- 正文结尾单独一行加上活动话题 ${activity.topic}${localCity ? `，再加 1-2 个 ${localCity} 同城话题` : ''}` : ''
+
   const prompt = `请就以下热点话题撰写一篇文章：
 
 【话题】${topic}
 【热度】${hotValue}
 【来源平台】${source}
-【风格要求】${styleDesc}${localGuide}
+【风格要求】${styleDesc}${localGuide}${activityGuide}
 
 请生成一篇完整的文章，用 Markdown 格式输出。`
 
@@ -104,15 +122,33 @@ export async function generateArticle(
       title = firstLine.replace(/^#\s+/, '')
     }
 
+    // 一篇作品只能关联一个活动任务话题：清掉模型可能带上的其他任务话题
+    let finalContent = content
+    if (activity) {
+      for (const task of LOCAL_ACTIVITY.tasks) {
+        if (task.topic !== activity.topic) {
+          finalContent = finalContent.split(task.topic).join('')
+        }
+      }
+      finalContent = finalContent
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+    }
+    if (activity?.topic && !finalContent.includes(activity.topic)) {
+      finalContent = `${finalContent.trim()}\n\n${activity.topic}`
+    }
+
     return {
       title,
-      content,
+      content: finalContent,
       style,
       topic,
       source,
       hotValue,
       model: dsModel,
       localCity,
+      activity,
       usage: {
         inputTokens: data.usage?.prompt_tokens || 0,
         outputTokens: data.usage?.completion_tokens || 0,
@@ -123,6 +159,7 @@ export async function generateArticle(
     return {
       title: topic, content: '', style, topic, source, hotValue, model,
       localCity,
+      activity,
       createdAt: '',
       error: err.message || '生成失败，请检查 API Key 和网络',
     }

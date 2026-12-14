@@ -37,6 +37,18 @@ function getChromium() {
   }
 }
 
+/** 给发布页 URL 带上创作活动参数；活动 ID 只接受数字，避免拼接异常 */
+function withActivity(baseUrl, activityTag) {
+  const id = String(activityTag || '').trim();
+  if (!/^\d+$/.test(id)) return baseUrl;
+  const query = new URLSearchParams({
+    activity_tag: id,
+    activity_status: '1',
+    activity_location: 'panel_invite_discuss_mp',
+  });
+  return `${baseUrl}?${query.toString()}`;
+}
+
 function readSession() {
   try {
     return JSON.parse(fs.readFileSync(SESSION_PATH, 'utf8'));
@@ -414,7 +426,7 @@ async function uploadCover(page, coverPath) {
   return (await page.locator('.article-cover-add').count().catch(() => 1)) === 0;
 }
 
-async function publishArticle({ title, content, coverPath, images }) {
+async function publishArticle({ title, content, coverPath, images, activityTag }) {
   if (!hasSession()) throw new Error('请先登录头条号');
   if (!title || !String(title).trim()) throw new Error('标题为空');
   if (!content || !String(content).trim()) throw new Error('正文为空');
@@ -489,7 +501,7 @@ async function publishArticle({ title, content, coverPath, images }) {
     const page = await context.newPage();
     publishContext = context;
     publishPage = page;
-    await page.goto(PUBLISH_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.goto(withActivity(PUBLISH_URL, activityTag), { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForTimeout(6000);
     await page.bringToFront().catch(() => {});
 
@@ -533,8 +545,9 @@ async function publishArticle({ title, content, coverPath, images }) {
       : '';
     const complete = filledTitle && filledBody && (!coverPath || coverUploaded) &&
       (!validImages.length || imagesInserted === validImages.length);
+    const activityNote = activityTag ? '，已关联头条创作活动' : '';
     const message = filledTitle && filledBody
-      ? `已打开头条号发布页并填入标题和正文${coverNote}${imagesNote}。请在头条窗口检查，确认无误后回到应用点「确认发布」（正文为纯文本，标题层级和加粗可在编辑器里补充）`
+      ? `已打开头条号发布页并填入标题和正文${coverNote}${imagesNote}${activityNote}。请在头条窗口检查，确认无误后回到应用点「确认发布」（正文为纯文本，标题层级和加粗可在编辑器里补充）`
       : '已打开头条号发布页，但自动填入不完整，请检查页面并手动粘贴（正文已尝试复制到剪贴板）';
 
     lastPublish = { status: complete ? 'ready' : 'partial', message, at: new Date().toISOString() };
@@ -568,7 +581,7 @@ async function publishArticle({ title, content, coverPath, images }) {
  * 打开微头条发布页并填入内容，不点击「发布」。
  * 用户在应用内确认后，才由 confirmMicroPublish 代点发布。
  */
-async function publishMicroPost({ content }) {
+async function publishMicroPost({ content, activityTag }) {
   if (!hasSession()) throw new Error('请先登录头条号');
 
   const cleanContent = String(content || '')
@@ -607,7 +620,7 @@ async function publishMicroPost({ content }) {
     const page = await context.newPage();
     publishContext = context;
     publishPage = page;
-    await page.goto(MICRO_PUBLISH_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.goto(withActivity(MICRO_PUBLISH_URL, activityTag), { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForTimeout(6000);
     await page.bringToFront().catch(() => {});
 

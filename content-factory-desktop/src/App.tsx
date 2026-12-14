@@ -20,6 +20,8 @@ import { MicroPostWorkspace } from './components/MicroPostWorkspace'
 import { useAppTheme, THEME_PRESETS } from './theme'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
 import { fetchLocalTopics } from './services/localFeed'
+import { LOCAL_ACTIVITY, getLocalActivityTask } from './services/localActivity'
+import type { LocalActivityContext } from './services/localActivity'
 import {
   getPublishStatus, startToutiaoLogin, logoutToutiao, publishToToutiao,
   confirmToutiaoPublish, markdownToPlain,
@@ -144,6 +146,10 @@ export default function App() {
   const [localTopics, setLocalTopics] = useState<HotTopic[]>([])
   const [localLoading, setLocalLoading] = useState(false)
   const [localError, setLocalError] = useState('')
+  const [localTaskId, setLocalTaskId] = useState(() => {
+    const saved = localStorage.getItem('cf_local_task')
+    return saved && getLocalActivityTask(saved) ? saved : 'change'
+  })
   const localLoadedRef = useRef(false)
 
   // ── 头条号发布 ──
@@ -462,6 +468,26 @@ export default function App() {
     localLoadedRef.current = false
   }, [])
 
+  const changeLocalTask = useCallback((id: string) => {
+    const next = id === 'none' || getLocalActivityTask(id) ? id : 'none'
+    setLocalTaskId(next)
+    localStorage.setItem('cf_local_task', next)
+  }, [])
+
+  const buildLocalActivity = useCallback((localCity?: string): LocalActivityContext | undefined => {
+    if (!localCity || localTaskId === 'none') return undefined
+    const task = getLocalActivityTask(localTaskId)
+    if (!task) return undefined
+    return {
+      id: LOCAL_ACTIVITY.id,
+      name: LOCAL_ACTIVITY.name,
+      taskId: task.id,
+      taskTitle: task.title,
+      topic: task.topic,
+      requirement: task.requirement,
+    }
+  }, [localTaskId])
+
   // 左侧功能菜单切换
   const openView = useCallback((next: AppView) => {
     setView(next)
@@ -577,9 +603,11 @@ export default function App() {
         if (!activeImages.length) message.warning('配图自动生成失败，将继续只发布正文')
       }
       const body = markdownToPlain(article.content)
-      const publishBody = article.localCity && !body.includes('#')
-        ? `${body}\n\n#${article.localCity}身边事# #${article.localCity}生活#`
-        : body
+      const tags: string[] = []
+      if (article.activity?.topic) tags.push(article.activity.topic)
+      if (article.localCity) tags.push(`#${article.localCity}身边事#`, `#${article.localCity}生活#`)
+      const missingTags = tags.filter(tag => !body.includes(tag))
+      const publishBody = missingTags.length ? `${body}\n\n${missingTags.join(' ')}` : body
       const result = await publishToToutiao(
         article.title,
         publishBody,
@@ -590,6 +618,7 @@ export default function App() {
           anchorType: img.anchorType,
           caption: img.caption,
         })),
+        article.activity?.id,
       )
       const imageIncomplete = (result.imagesRequested || 0) > (result.imagesInserted || 0)
       const prepared = Boolean(result.ok && result.filledTitle && result.filledBody)
@@ -599,7 +628,9 @@ export default function App() {
       } else {
         message.success(result.message)
       }
-      if (article.localCity) {
+      if (article.activity) {
+        message.info(`已关联活动「${article.activity.name}」· ${article.activity.taskTitle}；请在发布页把「添加位置」选为${article.localCity || '所在城市'}`)
+      } else if (article.localCity) {
         message.info(`本地投稿：请在发布页把「添加位置」选为${article.localCity}`)
       }
       refreshPublishStatus()
@@ -663,7 +694,13 @@ export default function App() {
   }, [model, apiKey])
 
   // 生成文章
-  const doGenerate = useCallback(async (topicText: string, source: string, hotValue: number, localCity?: string) => {
+  const doGenerate = useCallback(async (
+    topicText: string,
+    source: string,
+    hotValue: number,
+    localCity?: string,
+    activity?: LocalActivityContext,
+  ) => {
     if (!apiKey) {
       message.error('请先设置网关 Token')
       return
@@ -677,7 +714,7 @@ export default function App() {
     setGenerating(true)
     setArticle(null)
     try {
-      const result = await generateArticle(topicText, style, hotValue, source, model, apiKey, localCity)
+      const result = await generateArticle(topicText, style, hotValue, source, model, apiKey, localCity, activity)
       if (result.error) message.error(result.error)
       else {
         setArticle(result)
@@ -694,7 +731,13 @@ export default function App() {
 
   const generateFromSelected = () => {
     if (selectedTopic) {
-      doGenerate(selectedTopic.title, selectedTopic.source, selectedTopic.hotValue, selectedTopic.localCity)
+      doGenerate(
+        selectedTopic.title,
+        selectedTopic.source,
+        selectedTopic.hotValue,
+        selectedTopic.localCity,
+        buildLocalActivity(selectedTopic.localCity),
+      )
     }
   }
 
@@ -713,9 +756,13 @@ export default function App() {
     const trimmed = text.trim()
     if (!trimmed) return
     const localCity = city.trim() || undefined
+    if (localTaskId !== 'none' && !localCity) {
+      message.warning('参加本地投稿活动请先选择城市')
+      return
+    }
     const source = localCity ? `头条·${localCity}` : '头条·本地'
     setSelectedTopic({ title: trimmed, hotValue: 0, url: '', source, platform: '头条', localCity })
-    doGenerate(trimmed, source, 0, localCity)
+    doGenerate(trimmed, source, 0, localCity, buildLocalActivity(localCity))
   }
 
   // 一键娱乐写稿
@@ -749,7 +796,7 @@ export default function App() {
   }, [apiKey, style, model, topEntertainment, runReview, resetCover, resetImages, generateCoverFor, generateImagesFor])
 
   const regenerate = () => {
-    if (article) doGenerate(article.topic, article.source, article.hotValue, article.localCity)
+    if (article) doGenerate(article.topic, article.source, article.hotValue, article.localCity, article.activity)
   }
 
   const platformTitle = activePlatform === '头条'
@@ -979,6 +1026,8 @@ export default function App() {
               onSelect={selectTopic}
               onRefresh={() => loadLocalTopics(city || undefined)}
               onCustomGenerate={generateFromLocalCustom}
+              activityTaskId={localTaskId}
+              onActivityTaskChange={changeLocalTask}
             />
           ) : (
             <ToutiaoAccountPanel

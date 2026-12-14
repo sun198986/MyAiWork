@@ -14,6 +14,7 @@
 `content-factory-desktop` 是一个本地运行的 AI 内容创作桌面应用：
 
 - 聚合头条、微博、抖音、知乎、B站热榜
+- 头条本地频道投稿，并可直接参加「用心记录，从你的城市开始」本地投稿活动（4 类任务、自动关联活动话题）
 - 选题灵感、本地投稿、娱乐热点一键写稿
 - 调用本地 magpie 网关（百炼 Token Plan）生成文章
 - 生成主题封面和正文配图
@@ -119,6 +120,7 @@ content-factory-desktop/
 │     ├─ articleImages.ts   # 配图 API 客户端
 │     ├─ publisher.ts       # 发布 API 客户端 + Markdown 转纯文本
 │     ├─ localFeed.ts       # 头条本地频道
+│     ├─ localActivity.ts   # 「用心记录，从你的城市开始」活动任务与话题
 │     ├─ topicIdeas.ts
 │     └─ recommend.ts
 └─ package.json
@@ -139,7 +141,7 @@ content-factory-desktop/
 | `POST /api/publish/toutiao/login` | 打开扫码登录窗口 |
 | `POST /api/publish/toutiao/logout` | 退出并删除本地登录态 |
 | `POST /api/publish/toutiao/close` | 关闭发布窗口 |
-| `POST /api/publish/toutiao/publish` | 打开发布页并填入内容 |
+| `POST /api/publish/toutiao/publish` | 打开发布页并填入内容；可带 `activityTag` 关联创作活动 |
 | `POST /api/publish/toutiao/micro` | 打开微头条发布页并填入短内容（不点发布） |
 | `POST /api/publish/toutiao/confirm` | 用户确认后，代点平台最终发布按钮（需带 `mode`） |
 | `/api/llm/*` | 转发到本地 magpie |
@@ -197,6 +199,7 @@ content-factory-desktop/
 
 1. 校验本地登录态
 2. 启动有头 Edge，打开发布页 `https://mp.toutiao.com/profile_v4/graphic/publish`
+   - 本地活动投稿会追加 `activity_tag=<活动ID>&activity_status=1&activity_location=panel_invite_discuss_mp`，发布页标题上方会出现 `#用心记录，从你的城市开始#` 活动标签
 3. 标题限制 30 字
 4. 正文先整篇 `insertText`，等编辑器稳定
 5. 按配图锚点在 DOM 中定位段落，点击段尾，插入图片：
@@ -292,6 +295,9 @@ content-factory-desktop/
 16. **微头条的发布检查是硬门槛**
    `MicroPostWorkspace` 只有在当前内容完成 `reviewMicroPost` 后才允许「填入头条发布页」；结论为「不建议发表」时按钮禁用。任何编辑或切换备选都会清空检查结果，必须重新检查。AI 网关不可用时 `review.ts` 会自动走 `localReview.ts` 的本地规则兜底，但本地查重只是文本特征预检，不能当作正式查重报告。
 
+17. **本地投稿活动依赖活动 ID 和任务话题**
+   「用心记录，从你的城市开始」活动 ID 为 `1882097351335948`，4 类任务话题见 `src/services/localActivity.ts`。文章发布页必须带 `activity_tag` 参数才会显示活动标签；正文还要带当前任务的独立话题，且一篇只能保留一个任务话题。活动时间、奖池和规则会调整，使用前以 `LOCAL_ACTIVITY.url` 的活动页为准。
+
 ---
 
 ## 11. 当前已完成功能
@@ -299,6 +305,7 @@ content-factory-desktop/
 - 多平台热榜聚合
 - 选题灵感 / 搜索联想 / 推荐选题
 - 头条本地频道投稿
+- 本地投稿活动「用心记录，从你的城市开始」：4 类任务可选，生成带活动话题的本地稿，发布时自动关联活动
 - 本地 magpie 网关生成文章
 - 轻松科普、民生叙事等多种写作风格
 - 定时娱乐写稿
