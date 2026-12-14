@@ -12,6 +12,45 @@ const url = require('url');
 const PORT = 3456;
 const DIST = path.join(__dirname, 'dist');
 
+// ── 任务栏托盘 ──
+// 用 Windows 自带的 PowerShell + WinForms 实现，避免引入原生依赖。
+let trayProcess = null;
+
+function startTray() {
+  if (process.platform !== 'win32' || trayProcess) return;
+  try {
+    const script = fs.readFileSync(path.join(__dirname, 'tray.ps1'), 'utf8').replace(/^﻿/, '');
+    // -EncodedCommand 需要 UTF-16LE 的 base64，这样中文菜单不会乱码
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    trayProcess = spawn('powershell.exe', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+      '-EncodedCommand', encoded,
+    ], {
+      windowsHide: true,
+      stdio: 'ignore',
+      env: { ...process.env, AICF_PORT: String(PORT), AICF_PARENT_PID: String(process.pid) },
+    });
+    trayProcess.on('exit', () => { trayProcess = null; });
+    trayProcess.on('error', (err) => {
+      trayProcess = null;
+      console.warn('托盘启动失败:', err.message);
+    });
+    console.log('[托盘] 已挂到任务栏右下角');
+  } catch (err) {
+    console.warn('托盘启动失败:', err.message);
+  }
+}
+
+function stopTray() {
+  if (!trayProcess) return;
+  try { trayProcess.kill(); } catch {}
+  trayProcess = null;
+}
+
+process.on('exit', stopTray);
+process.on('SIGINT', () => { stopTray(); process.exit(0); });
+process.on('SIGTERM', () => { stopTray(); process.exit(0); });
+
 // ── 1. 构建 ──
 if (!fs.existsSync(path.join(DIST, 'index.html'))) {
   console.log('[1/3] 构建前端资源...');
@@ -536,7 +575,9 @@ function startServer() {
           setTimeout(() => {
             server.listen(PORT, () => {
               console.log(`[2/3] 服务已启动: http://localhost:${PORT}`);
-              openEdge();
+              startTray();
+              if (!trayProcess) openEdge();
+              printReady();
             });
           }, 1000);
           return;
@@ -549,7 +590,9 @@ function startServer() {
 
   server.listen(PORT, () => {
     console.log(`[2/3] 服务已启动: http://localhost:${PORT}`);
-    openEdge();
+    startTray();
+    if (!trayProcess) openEdge();
+    printReady();
   });
 
   function openEdge() {
@@ -566,10 +609,18 @@ function startServer() {
         detached: true,
         stdio: 'ignore',
       }).unref();
-      console.log('\n  ✅ AI 内容工厂已启动！');
-      console.log('  关闭此窗口将停止服务\n');
     } else {
       console.log(`\n  ⚠️  未找到 Edge 浏览器，请手动打开 http://localhost:${PORT}`);
+    }
+  }
+
+  function printReady() {
+    console.log('\n  ✅ AI 内容工厂已启动！');
+    if (trayProcess) {
+      console.log('  已挂到任务栏右下角托盘，双击图标打开');
+      console.log('  右键托盘图标 → 退出，才会停止服务\n');
+    } else {
+      console.log('  关闭此窗口将停止服务\n');
     }
   }
 }

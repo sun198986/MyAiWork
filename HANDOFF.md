@@ -19,6 +19,7 @@
 - 生成主题封面和正文配图
 - 发布前做查重、法律风险、事实风险预检
 - **半自动发布到头条号**：程序打开发布页并填入标题、正文、封面、配图；用户在应用内点「确认发布」后，程序才代点平台发布按钮
+- 启动后驻留 Windows 任务栏托盘；关闭应用窗口后服务继续在后台运行，可从托盘重新打开或退出
 
 技术栈：Vite 4 + React 18 + TypeScript + Ant Design 5；Node.js 负责本地静态服务和 API；Playwright Core + 系统 Edge 负责封面/配图渲染和头条发布。
 
@@ -44,9 +45,12 @@ node start.js
 
 1. 如果 `dist/index.html` 不存在，自动执行 `npm run build`
 2. 启动 `http://localhost:3456`
-3. 用 Edge App Mode 打开桌面窗口
+3. 在 Windows 任务栏右下角创建托盘图标
+4. 自动打开（或聚焦已有的）Edge App Mode 桌面窗口
 
 也可以直接双击 `start.js`。
+
+关闭 Edge 桌面窗口后服务不会停止，应用仍驻留在托盘：双击托盘图标重新打开，右键可「退出」。托盘图标默认可能在任务栏的 `^` 溢出区，可以拖到任务栏固定显示。
 
 ### 构建与类型检查
 
@@ -87,6 +91,7 @@ http://127.0.0.1:3425/v1/chat/completions
 ```
 content-factory-desktop/
 ├─ start.js                 # 静态服务 + 所有本地 API 路由
+├─ tray.ps1                 # 任务栏托盘（PowerShell WinForms，无原生依赖）
 ├─ coverDesigner.js         # 主题封面生成（HTML/CSS + 无头 Edge）
 ├─ articleIllustrator.js    # 正文配图生成（按小标题生成编辑卡片）
 ├─ toutiaoPublisher.js      # 头条号登录、打开发布页、填内容、传封面/配图
@@ -241,6 +246,9 @@ content-factory-desktop/
 10. **确认发布会直接上线**
    用户在应用内点「确认发布」并二次确认后，文章会直接提交到头条，发布后可能只能删除/撤回。确认前务必检查标题、正文、封面和配图。
 
+11. **托盘依赖 Windows PowerShell**
+   托盘由 `tray.ps1` 通过 `System.Windows.Forms.NotifyIcon` 创建，`start.js` 用 `-EncodedCommand` 启动它，避免中文乱码。托盘进程会监视父进程 PID，Node 退出后自动清理。若任务栏开启了自动隐藏，或图标被收进 `^` 溢出区，需要先展开/拖出任务栏才能看到。
+
 ---
 
 ## 11. 当前已完成功能
@@ -257,6 +265,7 @@ content-factory-desktop/
 - 文章配图生成、预览、发布时自动插入
 - 头条半自动发布（标题、正文、封面、配图）
 - 应用内「确认发布」：用户检查后二次确认，程序才代点平台发布按钮
+- 任务栏托盘：双击打开窗口、关闭窗口后台继续运行、右键退出
 
 ---
 
