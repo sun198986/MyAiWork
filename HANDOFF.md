@@ -20,6 +20,7 @@
 - 发布前做查重、法律风险、事实风险预检
 - **半自动发布到头条号**：程序打开发布页并填入标题、正文、封面、配图；用户在应用内点「确认发布」后，程序才代点平台发布按钮
 - 启动后驻留 Windows 任务栏托盘；关闭应用窗口后服务继续在后台运行，可从托盘重新打开或退出
+- 左侧功能菜单：内容发现（全网热榜、选题灵感）与头条运营（头条热榜、本地投稿、账号与发布）
 
 技术栈：Vite 4 + React 18 + TypeScript + Ant Design 5；Node.js 负责本地静态服务和 API；Playwright Core + 系统 Edge 负责封面/配图渲染和头条发布。
 
@@ -100,6 +101,7 @@ content-factory-desktop/
 │  ├─ types.ts              # HotTopic / Article 等类型
 │  ├─ components/
 │  │  ├─ ArticlePanel.tsx   # 文章、封面、配图、发布前检查 UI
+│  │  ├─ ToutiaoAccountPanel.tsx # 头条号登录、发布进度、定时写稿
 │  │  ├─ HotTopicPanel.tsx
 │  │  ├─ TopicIdeaPanel.tsx
 │  │  ├─ LocalPanel.tsx     # 本地投稿
@@ -249,6 +251,9 @@ content-factory-desktop/
 11. **托盘依赖 Windows PowerShell**
    托盘由 `tray.ps1` 通过 `System.Windows.Forms.NotifyIcon` 创建，`start.js` 用 `-EncodedCommand` 启动它，避免中文乱码。托盘进程会监视父进程 PID，Node 退出后自动清理。若任务栏开启了自动隐藏，或图标被收进 `^` 溢出区，需要先展开/拖出任务栏才能看到。
 
+12. **页面导航集中在 App.tsx 的 AppView**
+   `view` 取 `hot` / `idea` / `toutiao-hot` / `toutiao-local` / `toutiao-account`。新增页面时同步更新 `VIEW_META` 和左侧菜单；头条热榜固定用 `activePlatform = '头条'`，不要直接依赖 `platform` 状态。
+
 ---
 
 ## 11. 当前已完成功能
@@ -266,6 +271,9 @@ content-factory-desktop/
 - 头条半自动发布（标题、正文、封面、配图）
 - 应用内「确认发布」：用户检查后二次确认，程序才代点平台发布按钮
 - 任务栏托盘：双击打开窗口、关闭窗口后台继续运行、右键退出
+- 左侧功能菜单：「内容发现」全网热榜/选题灵感，「头条运营」头条热榜/本地投稿/账号与发布
+- 头条运营集中管理：头条号登录、发布进度、定时写稿
+- 文章页「头条发布」操作分组：发布检查、填入发布页、确认发布
 
 ---
 

@@ -33,7 +33,7 @@ export function ToutiaoAccountModal({ open, status, loading, onClose, onRefresh,
             showIcon
             icon={<CheckCircleOutlined />}
             message="已登录头条号"
-            description="登录态只保存在本机，不会上传。发布时程序会打开发布页并填入内容，由你确认后手动发布。"
+            description="登录态只保存在本机，不会上传。发布时程序会打开发布页并填入内容，你在应用内确认后由程序代点发布。"
           />
           <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Tag color="green">已连接</Tag>
@@ -109,7 +109,7 @@ export function ToutiaoAccountModal({ open, status, loading, onClose, onRefresh,
 
       <div style={{ fontSize: 12, color: '#999', lineHeight: 1.8 }}>
         <div><SafetyCertificateOutlined /> 登录态文件仅保存在本机用户目录，不上传服务器。</div>
-        <div>发布为半自动：程序只负责打开页面和填入内容，最终发布按钮由你点击。</div>
+        <div>发布为半自动：程序负责打开页面和填入内容，你在应用内点「确认发布」后才代点平台发布按钮。</div>
         <div>平台可能要求验证码或二次验证，按页面提示操作即可。</div>
       </div>
     </Modal>

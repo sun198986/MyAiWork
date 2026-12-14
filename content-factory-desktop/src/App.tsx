@@ -1,18 +1,19 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import {
-  Layout, Input, Select, Button, Divider, Space, message, Segmented,
-  Switch, TimePicker, Drawer, Tooltip, Badge, Modal,
+  Layout, Input, Select, Button, Divider, message, Segmented,
+  Drawer, Badge, Modal, Menu,
 } from 'antd'
+import type { MenuProps } from 'antd'
 import {
   FireOutlined, EditOutlined, SettingOutlined,
   ThunderboltOutlined, ReloadOutlined, BookOutlined,
-  RocketOutlined, ClockCircleOutlined, UserOutlined,
+  RocketOutlined, UserOutlined, BulbOutlined, EnvironmentOutlined,
 } from '@ant-design/icons'
-import dayjs, { Dayjs } from 'dayjs'
 import { HotTopicPanel } from './components/HotTopicPanel'
 import { TopicIdeaPanel } from './components/TopicIdeaPanel'
 import { LocalPanel } from './components/LocalPanel'
 import { ToutiaoAccountModal } from './components/ToutiaoAccountModal'
+import { ToutiaoAccountPanel } from './components/ToutiaoAccountPanel'
 import { ArticlePanel } from './components/ArticlePanel'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
 import { fetchLocalTopics } from './services/localFeed'
@@ -35,7 +36,7 @@ import { generateArticle } from './services/generator'
 import type { HotTopic, Article, WritingStyle, ModelChoice } from './types'
 import { ENTERTAINMENT_KW } from './constants'
 
-const { Header, Content } = Layout
+const { Header, Content, Sider } = Layout
 
 const PLATFORMS: Platform[] = ['头条', '微博', '抖音', '知乎', 'B站']
 const PLATFORM_LABEL: Record<Platform, string> = {
@@ -43,6 +44,16 @@ const PLATFORM_LABEL: Record<Platform, string> = {
 }
 const PLATFORM_ICON: Record<Platform, string> = {
   '头条': '🔥', '微博': '💬', '抖音': '🎵', '知乎': '📘', 'B站': '📺',
+}
+
+type AppView = 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-local' | 'toutiao-account'
+
+const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
+  hot: { title: '全网热榜', subtitle: '多平台热点，选中即可写稿' },
+  idea: { title: '选题灵感', subtitle: '关键词联想与推荐选题' },
+  'toutiao-hot': { title: '头条热榜', subtitle: '头条实时热点与娱乐写稿' },
+  'toutiao-local': { title: '本地投稿', subtitle: '头条本地频道，带同城话题' },
+  'toutiao-account': { title: '账号与发布', subtitle: '头条号登录、发布进度与定时写稿' },
 }
 
 export default function App() {
@@ -63,6 +74,9 @@ export default function App() {
     return PLATFORMS.includes(saved) ? saved : '头条'
   })
 
+  // ── 页面导航 ──
+  const [view, setView] = useState<AppView>('hot')
+
   // ── 热点数据 ──
   const [topics, setTopics] = useState<HotTopic[]>([])
   const [loadingTopics, setLoadingTopics] = useState(false)
@@ -82,7 +96,6 @@ export default function App() {
   const [category, setCategory] = useState<string>('全部')
 
   // ── 选题灵感 ──
-  const [leftMode, setLeftMode] = useState<'hot' | 'idea' | 'local'>('hot')
   const [keyword, setKeyword] = useState('')
   const [ideaLoading, setIdeaLoading] = useState(false)
   const [ideaSearched, setIdeaSearched] = useState(false)
@@ -197,18 +210,23 @@ export default function App() {
     }
   }, [])
 
+  // 头条菜单固定看头条，多平台热榜跟随顶部平台切换
+  const activePlatform: Platform = view === 'toutiao-hot' ? '头条' : platform
+  const isHotView = view === 'hot' || view === 'toutiao-hot'
+
   // 根据分类筛选话题
   const filteredTopics = useMemo(() => {
-    if (platform !== '头条' || category === '全部') return topics
+    if (activePlatform !== '头条' || category === '全部') return topics
     return topics.filter(t => ENTERTAINMENT_KW.some(kw => t.title.includes(kw)))
-  }, [topics, category, platform])
+  }, [topics, category, activePlatform])
 
   // 娱乐热点中热度最高的
   const topEntertainment = useMemo(() => {
+    if (activePlatform !== '头条') return null
     const ents = topics.filter(t => ENTERTAINMENT_KW.some(kw => t.title.includes(kw)))
     if (ents.length === 0) return null
     return ents.reduce((a, b) => a.hotValue > b.hotValue ? a : b)
-  }, [topics])
+  }, [topics, activePlatform])
 
   // ── 定时写稿 ──
   const [scheduleEnabled, setScheduleEnabled] = useState(() =>
@@ -219,12 +237,16 @@ export default function App() {
   )
   const lastAutoDate = useRef<string>('')
 
-  // 保存定时设置
-  const saveSchedule = useCallback(() => {
-    localStorage.setItem('cf_schedule_enabled', String(scheduleEnabled))
-    localStorage.setItem('cf_schedule_time', scheduleTime)
-    message.success('定时设置已保存')
-  }, [scheduleEnabled, scheduleTime])
+  // 定时设置即时保存
+  const handleScheduleEnabledChange = useCallback((value: boolean) => {
+    setScheduleEnabled(value)
+    localStorage.setItem('cf_schedule_enabled', String(value))
+  }, [])
+
+  const handleScheduleTimeChange = useCallback((value: string) => {
+    setScheduleTime(value)
+    localStorage.setItem('cf_schedule_time', value)
+  }, [])
 
   // 定时器：每 15 秒检查一次（首次立即检查）
   useEffect(() => {
@@ -308,7 +330,7 @@ export default function App() {
   }, [apiKey, model, style, platform])
 
   // 手动刷新
-  const refreshTopics = useCallback(() => loadTopics(platform), [loadTopics, platform])
+  const refreshTopics = useCallback(() => loadTopics(activePlatform), [loadTopics, activePlatform])
 
   // 选题灵感：关键词 → 搜索联想 + 平台热榜命中
   const runIdeaSearch = useCallback(async (kwArg?: string) => {
@@ -318,7 +340,7 @@ export default function App() {
       return
     }
     setKeyword(kw)
-    setLeftMode('idea')
+    setView('idea')
     setIdeaLoading(true)
     setIdeaSearched(true)
     try {
@@ -341,7 +363,7 @@ export default function App() {
 
   // 进入「选题灵感」时自动推荐一个选题
   useEffect(() => {
-    if (leftMode !== 'idea') return
+    if (view !== 'idea') return
     let cancelled = false
     setRecLoading(true)
     recommendTopics()
@@ -357,7 +379,7 @@ export default function App() {
         if (!cancelled) setRecLoading(false)
       })
     return () => { cancelled = true }
-  }, [leftMode])
+  }, [view])
 
   // 选中话题
   const selectTopic = useCallback((topic: HotTopic) => {
@@ -413,6 +435,19 @@ export default function App() {
     setLocalError('')
     localLoadedRef.current = false
   }, [])
+
+  // 左侧功能菜单切换
+  const openView = useCallback((next: AppView) => {
+    setView(next)
+    if (next === 'toutiao-hot') {
+      if (platform !== '头条') setPlatform('头条')
+      else if (topics.length === 0 && !loadingTopics) loadTopics('头条')
+    }
+    if (next === 'toutiao-local' && !localLoadedRef.current) {
+      localLoadedRef.current = true
+      loadLocalTopics(city || undefined)
+    }
+  }, [platform, topics.length, loadingTopics, loadTopics, city, loadLocalTopics])
 
   // ── 头条号登录态 ──
   const refreshPublishStatus = useCallback(async () => {
@@ -691,74 +726,122 @@ export default function App() {
     if (article) doGenerate(article.topic, article.source, article.hotValue, article.localCity)
   }
 
-  const platformTitle = platform === '头条' ? '🔥 实时热点' : `${PLATFORM_ICON[platform]} ${platform}热榜`
+  const platformTitle = activePlatform === '头条'
+    ? (view === 'toutiao-hot' ? '🔥 头条热榜' : '🔥 实时热点')
+    : `${PLATFORM_ICON[activePlatform]} ${activePlatform}热榜`
+
+  const menuItems: MenuProps['items'] = [
+    {
+      type: 'group',
+      label: '内容发现',
+      children: [
+        { key: 'hot', icon: <FireOutlined />, label: '全网热榜' },
+        { key: 'idea', icon: <BulbOutlined />, label: '选题灵感' },
+      ],
+    },
+    {
+      type: 'group',
+      label: '头条运营',
+      children: [
+        { key: 'toutiao-hot', icon: <FireOutlined style={{ color: '#ff4d4f' }} />, label: '头条热榜' },
+        { key: 'toutiao-local', icon: <EnvironmentOutlined />, label: '本地投稿' },
+        { key: 'toutiao-account', icon: <UserOutlined />, label: '账号与发布' },
+      ],
+    },
+  ]
 
   return (
     <Layout style={{ height: '100vh' }}>
-      {/* ══ 顶栏 ══ */}
-      <Header style={{
-        height: 56, lineHeight: '56px', background: '#fff',
-        borderBottom: '1px solid #f0f0f0', padding: '0 20px',
-        display: 'flex', alignItems: 'center', gap: 28, flexShrink: 0,
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 16, fontWeight: 800 }}>
-          <ThunderboltOutlined style={{ color: '#4d6bfe', fontSize: 20 }} />
-          AI 内容工厂
-        </div>
+      {/* ══ 左侧功能菜单 ══ */}
+      <Sider
+        width={196}
+        theme="light"
+        style={{ background: '#fff', borderRight: '1px solid #f0f0f0', flexShrink: 0 }}
+      >
+        <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+          <div style={{
+            height: 56, display: 'flex', alignItems: 'center', gap: 8,
+            padding: '0 18px', fontSize: 16, fontWeight: 800, flexShrink: 0,
+          }}>
+            <ThunderboltOutlined style={{ color: '#4d6bfe', fontSize: 20 }} />
+            AI 内容工厂
+          </div>
 
-        <Segmented
-          value={leftMode}
-          onChange={v => {
-            const next = v as 'hot' | 'idea' | 'local'
-            setLeftMode(next)
-            if (next === 'local' && !localLoadedRef.current) {
-              localLoadedRef.current = true
-              loadLocalTopics(city || undefined)
-            }
-          }}
-          options={[
-            { value: 'hot', label: '🔥 热榜' },
-            { value: 'idea', label: '💡 选题灵感' },
-            { value: 'local', label: '📍 本地投稿' },
-          ]}
-        />
-
-        {leftMode === 'hot' && (
-          <Segmented
-            value={platform}
-            onChange={v => setPlatform(v as Platform)}
-            options={PLATFORMS.map(p => ({ value: p, label: PLATFORM_LABEL[p] }))}
+          <Menu
+            mode="inline"
+            selectedKeys={[view]}
+            onClick={({ key }) => openView(key as AppView)}
+            items={menuItems}
+            style={{ borderInlineEnd: 'none', flex: 1, overflow: 'auto', paddingTop: 4 }}
           />
-        )}
 
-        <div style={{ flex: 1 }} />
+          <div style={{ borderTop: '1px solid #f0f0f0', padding: 12, flexShrink: 0 }}>
+            <div
+              onClick={() => setView('toutiao-account')}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8,
+                padding: '8px 10px', borderRadius: 8, cursor: 'pointer', marginBottom: 8,
+                background: view === 'toutiao-account' ? '#eef2ff' : '#fafafa',
+                border: `1px solid ${view === 'toutiao-account' ? '#c7d2fe' : '#f0f0f0'}`,
+              }}
+            >
+              <Badge status={publishStatus?.hasSession ? 'success' : 'default'} />
+              <span style={{ fontSize: 12, color: publishStatus?.hasSession ? '#389e0d' : '#888' }}>
+                {publishStatus?.hasSession ? '头条号已连接' : '头条号未连接'}
+              </span>
+            </div>
+            <Button
+              block
+              size="small"
+              icon={<SettingOutlined />}
+              onClick={() => setSettingsOpen(true)}
+            >
+              设置
+            </Button>
+            <div style={{ fontSize: 11, color: '#bbb', marginTop: 10, textAlign: 'center' }}>
+              {model === 'qwen4-max' ? 'Qwen4 Max' : 'DeepSeek Flash'} · {style}
+            </div>
+          </div>
+        </div>
+      </Sider>
 
-        <Space size={8}>
-          <span style={{ fontSize: 12, color: '#999' }}>
-            {model === 'qwen4-max' ? 'Qwen4 Max' : 'DeepSeek Flash'} · {style}
+      <Layout>
+        {/* ══ 顶部标题栏 ══ */}
+        <Header style={{
+          height: 52, lineHeight: '52px', background: '#fff',
+          borderBottom: '1px solid #f0f0f0', padding: '0 20px',
+          display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0,
+        }}>
+          <span style={{ fontSize: 15, fontWeight: 700, color: '#333' }}>
+            {VIEW_META[view].title}
           </span>
-          {leftMode === 'hot' && (
+          <span style={{ fontSize: 12, color: '#999' }}>{VIEW_META[view].subtitle}</span>
+          <div style={{ flex: 1 }} />
+          {isHotView && (
             <Button icon={<ReloadOutlined />} size="small" onClick={refreshTopics} loading={loadingTopics}>
               刷新
             </Button>
           )}
-          <Button
-            size="small"
-            icon={<UserOutlined />}
-            onClick={() => setAccountOpen(true)}
-            style={publishStatus?.hasSession ? { color: '#52c41a', borderColor: '#b7eb8f' } : undefined}
-          >
-            {publishStatus?.hasSession ? '头条号已连接' : '绑定头条号'}
-          </Button>
-          <Tooltip title="设置">
+          {view === 'toutiao-local' && (
             <Button
-              icon={<SettingOutlined />}
+              icon={<ReloadOutlined />}
               size="small"
-              onClick={() => setSettingsOpen(true)}
-            />
-          </Tooltip>
-        </Space>
-      </Header>
+              onClick={() => loadLocalTopics(city || undefined)}
+              loading={localLoading}
+            >
+              刷新本地
+            </Button>
+          )}
+          {view === 'toutiao-account' && (
+            <Button
+              icon={<UserOutlined />}
+              size="small"
+              onClick={() => setAccountOpen(true)}
+            >
+              账号管理
+            </Button>
+          )}
+        </Header>
 
       <Content style={{ display: 'flex', flex: 1, overflow: 'hidden', background: '#fafafa' }}>
         {/* ══ 左：热点列表 ══ */}
@@ -766,15 +849,27 @@ export default function App() {
           width: 360, flexShrink: 0, borderRight: '1px solid #f0f0f0',
           background: '#fff', display: 'flex', flexDirection: 'column',
         }}>
-          {leftMode === 'hot' ? (<>
+          {isHotView ? (<>
+          {view === 'hot' && (
+            <div style={{ padding: '10px 12px 0' }}>
+              <Segmented
+                block
+                size="small"
+                value={platform}
+                onChange={v => setPlatform(v as Platform)}
+                options={PLATFORMS.map(p => ({ value: p, label: PLATFORM_LABEL[p] }))}
+                style={{ fontSize: 12 }}
+              />
+            </div>
+          )}
           <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: platform === '头条' ? 10 : 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: activePlatform === '头条' ? 10 : 0 }}>
               <span style={{ fontWeight: 700, fontSize: 15 }}>{platformTitle}</span>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {filteredTopics.length > 0 && <Badge count={filteredTopics.length} color="#ff4757" />}
               </span>
             </div>
-            {platform === '头条' && (
+            {activePlatform === '头条' && (
               <Segmented
                 block
                 size="small"
@@ -789,7 +884,7 @@ export default function App() {
           </div>
 
           {/* 一键娱乐写稿（头条 + 娱乐） */}
-          {platform === '头条' && category === '娱乐' && (
+          {activePlatform === '头条' && category === '娱乐' && (
             <div style={{
               margin: '10px 12px 0',
               background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
@@ -825,7 +920,7 @@ export default function App() {
               onRefresh={refreshTopics}
             />
           </div>
-          </>) : leftMode === 'idea' ? (
+          </>) : view === 'idea' ? (
             <TopicIdeaPanel
               keyword={keyword}
               onKeywordChange={setKeyword}
@@ -843,7 +938,7 @@ export default function App() {
               onNextRecommendation={nextRecommendation}
               onUseRecommendation={useRecommendation}
             />
-          ) : (
+          ) : view === 'toutiao-local' ? (
             <LocalPanel
               city={city}
               onCityChange={changeCity}
@@ -854,6 +949,24 @@ export default function App() {
               onSelect={selectTopic}
               onRefresh={() => loadLocalTopics(city || undefined)}
               onCustomGenerate={generateFromLocalCustom}
+            />
+          ) : (
+            <ToutiaoAccountPanel
+              status={publishStatus}
+              loading={accountLoading}
+              onRefresh={refreshPublishStatus}
+              onLogin={handleToutiaoLogin}
+              onLogout={handleToutiaoLogout}
+              article={article}
+              coverReady={Boolean(cover)}
+              imageCount={articleImages.length}
+              reviewReady={Boolean(review)}
+              publishPrepared={publishPrepared}
+              publishReady={Boolean(publishStatus?.hasSession)}
+              scheduleEnabled={scheduleEnabled}
+              scheduleTime={scheduleTime}
+              onScheduleEnabledChange={handleScheduleEnabledChange}
+              onScheduleTimeChange={handleScheduleTimeChange}
             />
           )}
         </div>
@@ -890,6 +1003,7 @@ export default function App() {
           </div>
         </div>
       </Content>
+      </Layout>
 
       {/* ══ 设置抽屉 ══ */}
       <Drawer
@@ -946,39 +1060,12 @@ export default function App() {
 
         <Divider />
 
-        {/* 定时写稿 */}
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10, color: '#999' }}>
-            <ClockCircleOutlined /> 定时写稿
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <span style={{ fontSize: 12, color: '#666' }}>每天自动写娱乐热稿</span>
-            <Switch
-              size="small"
-              checked={scheduleEnabled}
-              onChange={v => { setScheduleEnabled(v); localStorage.setItem('cf_schedule_enabled', String(v)) }}
-            />
-          </div>
-          {scheduleEnabled && (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                <span style={{ fontSize: 12, color: '#666' }}>执行时间</span>
-                <TimePicker
-                  size="small"
-                  value={dayjs(scheduleTime, 'HH:mm')}
-                  format="HH:mm"
-                  minuteStep={5}
-                  onChange={(v: Dayjs | null) => {
-                    if (v) { setScheduleTime(v.format('HH:mm')); localStorage.setItem('cf_schedule_time', v.format('HH:mm')) }
-                  }}
-                  style={{ width: 100 }}
-                />
-              </div>
-              <div style={{ background: '#f6ffed', borderRadius: 6, padding: '6px 10px', fontSize: 11, color: '#52c41a' }}>
-                ⏰ 每天 {scheduleTime} 自动写娱乐热稿
-              </div>
-            </>
-          )}
+        {/* 定时写稿已移到头条运营 */}
+        <div style={{
+          marginBottom: 20, background: '#f6ffed', border: '1px solid #b7eb8f',
+          borderRadius: 6, padding: '8px 10px', fontSize: 11, color: '#52c41a', lineHeight: 1.7,
+        }}>
+          ⏰ 定时写稿已移到左侧「头条运营 → 账号与发布」，在那里可以设置每天自动写娱乐热稿。
         </div>
 
         <Divider />

@@ -169,9 +169,9 @@ export function ArticlePanel({
           <div>
             <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: '#333' }}>欢迎使用 AI 内容工厂</div>
             <div style={{ color: '#999', fontSize: 13, lineHeight: 1.8 }}>
-              1. 顶部切换平台选择热点，或点「💡 选题灵感」/「📍 本地投稿」<br />
-              2. 右上角 ⚙ 设置模型与 Token<br />
-              3. 选中话题，点击「生成文章」
+              1. 左侧菜单选择「全网热榜」「头条热榜」或「本地投稿」<br />
+              2. 用「选题灵感」找角度，选中一个话题<br />
+              3. 生成文章后，完成封面、配图和头条发布
             </div>
           </div>
         }
@@ -265,7 +265,7 @@ export function ArticlePanel({
       </Row>
 
       {/* 操作按钮 */}
-      <Space style={{ marginBottom: 16 }}>
+      <Space style={{ marginBottom: 16 }} wrap>
         <Button icon={<ReloadOutlined />} onClick={onRegenerate} size="small">
           重新生成
         </Button>
@@ -281,6 +281,9 @@ export function ArticlePanel({
         <Button icon={<FileTextOutlined />} size="small" disabled>
           导出文件
         </Button>
+        <Tag>{article.style}</Tag>
+        <Divider type="vertical" style={{ margin: '0 2px' }} />
+        <span style={{ fontSize: 11, color: '#999', fontWeight: 600 }}>头条发布</span>
         <Button
           icon={<SafetyCertificateOutlined />}
           size="small"
@@ -310,7 +313,6 @@ export function ArticlePanel({
             确认发布
           </Button>
         )}
-        <Tag>{article.style}</Tag>
       </Space>
 
       {!publishReady ? (
