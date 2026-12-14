@@ -65,12 +65,12 @@ function IssueList({ title, issues }: { title: string; issues: ReviewIssue[] }) 
   if (issues.length === 0) return null
   return (
     <div style={{ marginTop: 8 }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: '#666', marginBottom: 4 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
         {title}（{issues.length}）
       </div>
       {issues.map((it, i) => (
         <div key={i} style={{
-          fontSize: 12, color: '#666', background: '#fafafa',
+          fontSize: 12, color: 'var(--text-secondary)', background: 'var(--surface-soft)',
           borderRadius: 6, padding: '8px 10px', marginBottom: 6,
         }}>
           <div style={{ marginBottom: 2 }}>
@@ -140,7 +140,7 @@ function renderArticleBody(markdown: string, images: ArticleImage[]) {
                 style={{ width: '100%', display: 'block', borderRadius: 10 }}
               />
               <figcaption style={{
-                fontSize: 12, color: '#999', marginTop: 8, textAlign: 'center', lineHeight: 1.6,
+                fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8, textAlign: 'center', lineHeight: 1.6,
               }}>
                 {image.caption || image.heading}
               </figcaption>
@@ -167,8 +167,8 @@ export function ArticlePanel({
       <Empty
         description={
           <div>
-            <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: '#333' }}>欢迎使用 AI 内容工厂</div>
-            <div style={{ color: '#999', fontSize: 13, lineHeight: 1.8 }}>
+            <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>欢迎使用 AI 内容工厂</div>
+            <div style={{ color: 'var(--text-tertiary)', fontSize: 13, lineHeight: 1.8 }}>
               1. 左侧菜单选择「全网热榜」「头条热榜」或「本地投稿」<br />
               2. 用「选题灵感」找角度，选中一个话题<br />
               3. 生成文章后，完成封面、配图和头条发布
@@ -186,8 +186,8 @@ export function ArticlePanel({
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 420, gap: 20 }}>
         <Spin size="large" />
         <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 16, fontWeight: 600, color: '#333', marginBottom: 8 }}>🤖 AI 正在创作中...</div>
-          <div style={{ color: '#999', fontSize: 13 }}>
+          <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>🤖 AI 正在创作中...</div>
+          <div style={{ color: 'var(--text-tertiary)', fontSize: 13 }}>
             话题：{selectedTopic.title}
           </div>
         </div>
@@ -200,10 +200,10 @@ export function ArticlePanel({
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 420, gap: 16 }}>
         <div style={{
-          background: '#fff', padding: 24, borderRadius: 12, border: '1px solid #f0f0f0',
+          background: 'var(--surface)', padding: 24, borderRadius: 12, border: '1px solid var(--border)',
           maxWidth: 480, textAlign: 'center',
         }}>
-          <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 12, color: '#333' }}>
+          <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 12, color: 'var(--text)' }}>
             📌 已选中话题
           </div>
           <div style={{ fontSize: 18, fontWeight: 600, color: '#ff4757', marginBottom: 6 }}>
@@ -283,7 +283,7 @@ export function ArticlePanel({
         </Button>
         <Tag>{article.style}</Tag>
         <Divider type="vertical" style={{ margin: '0 2px' }} />
-        <span style={{ fontSize: 11, color: '#999', fontWeight: 600 }}>头条发布</span>
+        <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 600 }}>头条发布</span>
         <Button
           icon={<SafetyCertificateOutlined />}
           size="small"
@@ -335,8 +335,8 @@ export function ArticlePanel({
 
       {/* 主题封面 */}
       <div style={{
-        marginBottom: 20, borderRadius: 12, border: '1px solid #f0f0f0',
-        background: '#fff', padding: 16,
+        marginBottom: 20, borderRadius: 12, border: '1px solid var(--border)',
+        background: 'var(--surface)', padding: 16,
       }}>
         <div style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap' }}>
           <div style={{
@@ -384,7 +384,7 @@ export function ArticlePanel({
                 </Tag>
               )}
             </div>
-            <div style={{ fontSize: 12, color: '#999', marginTop: 4, lineHeight: 1.7 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4, lineHeight: 1.7 }}>
               按标题、城市和文章风格自动配色，比例对齐头条号单图封面；生成后会随「发布到头条」自动上传。
             </div>
             <div style={{ marginTop: 10 }}>
@@ -426,8 +426,8 @@ export function ArticlePanel({
 
       {/* 文章配图 */}
       <div style={{
-        marginBottom: 20, borderRadius: 12, border: '1px solid #f0f0f0',
-        background: '#fff', padding: 16,
+        marginBottom: 20, borderRadius: 12, border: '1px solid var(--border)',
+        background: 'var(--surface)', padding: 16,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={{ fontWeight: 700, fontSize: 14 }}>
@@ -437,7 +437,7 @@ export function ArticlePanel({
             {images.length ? `${images.length} 张` : '未生成'}
           </Tag>
         </div>
-        <div style={{ fontSize: 12, color: '#999', marginTop: 4, lineHeight: 1.7 }}>
+        <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4, lineHeight: 1.7 }}>
           按文章小标题自动生成 2–3 张编辑卡片，发布时会插入到对应段落之后；配图为本地生成，不依赖外部图库。
         </div>
 
@@ -448,7 +448,7 @@ export function ArticlePanel({
           }}>
             {images.map(image => (
               <div key={image.path} style={{
-                border: '1px solid #f0f0f0', borderRadius: 8, overflow: 'hidden', background: '#fafafa',
+                border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden', background: 'var(--surface-soft)',
               }}>
                 <div style={{ aspectRatio: '16 / 9', background: '#111' }}>
                   <img
@@ -459,7 +459,7 @@ export function ArticlePanel({
                   />
                 </div>
                 <div style={{
-                  padding: '6px 8px', fontSize: 11, color: '#666',
+                  padding: '6px 8px', fontSize: 11, color: 'var(--text-secondary)',
                   whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                 }}>
                   {image.index}. {image.heading}
@@ -470,7 +470,7 @@ export function ArticlePanel({
               <div style={{
                 aspectRatio: '16 / 9', border: '1px dashed #d9d9d9', borderRadius: 8,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                gap: 8, color: '#999', fontSize: 12,
+                gap: 8, color: 'var(--text-tertiary)', fontSize: 12,
               }}>
                 <Spin size="small" /> 生成中
               </div>
@@ -497,8 +497,8 @@ export function ArticlePanel({
       {/* 发布前检查 */}
       {(reviewing || review) && (
         <div style={{
-          marginBottom: 20, borderRadius: 12, border: '1px solid #f0f0f0',
-          background: '#fff', padding: '16px 20px',
+          marginBottom: 20, borderRadius: 12, border: '1px solid var(--border)',
+          background: 'var(--surface)', padding: '16px 20px',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
             <span style={{ fontWeight: 700, fontSize: 14 }}>
@@ -515,7 +515,7 @@ export function ArticlePanel({
           </div>
 
           {reviewing && !review ? (
-            <div style={{ color: '#999', fontSize: 13 }}>
+            <div style={{ color: 'var(--text-tertiary)', fontSize: 13 }}>
               <Spin size="small" /> 正在查重、核查法律与事实风险...
             </div>
           ) : review ? (
@@ -536,16 +536,16 @@ export function ArticlePanel({
               </div>
               <div style={{ fontSize: 13, color: '#555', marginBottom: 10 }}>{review.summary}</div>
               {review.plagiarism.note && (
-                <div style={{ fontSize: 12, color: '#999', marginBottom: 8 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 8 }}>
                   查重说明：{review.plagiarism.note}
                 </div>
               )}
               {review.plagiarism.suspects.length > 0 && (
                 <div style={{ marginBottom: 10 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#666', marginBottom: 4 }}>疑似高风险原句</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>疑似高风险原句</div>
                   {review.plagiarism.suspects.map((s, i) => (
                     <div key={i} style={{
-                      fontSize: 12, color: '#999', background: '#fafafa',
+                      fontSize: 12, color: 'var(--text-tertiary)', background: 'var(--surface-soft)',
                       borderRadius: 6, padding: '6px 8px', marginBottom: 4,
                     }}>
                       “{s}”
@@ -557,9 +557,9 @@ export function ArticlePanel({
               <IssueList title="事实问题" issues={review.facts.issues} />
               {review.checklist.length > 0 && (
                 <div style={{ marginTop: 10 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#666', marginBottom: 4 }}>发表前清单</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>发表前清单</div>
                   {review.checklist.map((c, i) => (
-                    <div key={i} style={{ fontSize: 12, color: '#666', lineHeight: 1.9 }}>• {c}</div>
+                    <div key={i} style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.9 }}>• {c}</div>
                   ))}
                 </div>
               )}
@@ -573,8 +573,8 @@ export function ArticlePanel({
 
       {/* 文章内容 */}
       <div style={{
-        background: '#fff', padding: '32px 40px', borderRadius: 12,
-        border: '1px solid #f0f0f0', minHeight: 400,
+        background: 'var(--surface)', padding: '32px 40px', borderRadius: 12,
+        border: '1px solid var(--border)', minHeight: 400,
       }}>
         <Title level={2} style={{ marginBottom: 24, fontSize: 24, lineHeight: 1.4 }}>
           {article.title}

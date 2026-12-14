@@ -58,18 +58,18 @@ export function HotTopicPanel({ topics, loading, selectedTopic, onSelect, onRefr
             style={{
               padding: '13px 16px',
               cursor: 'pointer',
-              borderBottom: '1px solid #f5f5f5',
-              background: isSelected ? '#fff2f3' : isTop3 ? '#fffaf5' : '#fff',
+              borderBottom: '1px solid var(--border)',
+              background: isSelected ? 'var(--primary-soft)' : isTop3 ? '#fffaf5' : 'transparent',
               transition: 'all 0.15s',
-              borderLeft: isSelected ? '3px solid #ff4757' : '3px solid transparent',
+              borderLeft: isSelected ? '3px solid var(--primary)' : '3px solid transparent',
             }}
-            onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = '#fafafa' }}
-            onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = isTop3 ? '#fffaf5' : '#fff' }}
+            onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = 'var(--surface-soft)' }}
+            onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = isTop3 ? '#fffaf5' : 'transparent' }}
           >
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
               <span style={{
                 fontWeight: 900, fontSize: 14, minWidth: 22, textAlign: 'center',
-                color: isTop3 ? '#ff4757' : '#bbb',
+                color: isTop3 ? 'var(--primary)' : '#bbb',
               }}>
                 {i + 1}
               </span>
@@ -89,7 +89,7 @@ export function HotTopicPanel({ topics, loading, selectedTopic, onSelect, onRefr
                   {topic.hotValue > 0 && (
                     <span style={{ fontSize: 11, color: '#999' }}>🔥 {fmtHot(topic.hotValue)}</span>
                   )}
-                  {isSelected && <ArrowRightOutlined style={{ color: '#ff4757', fontSize: 11 }} />}
+                  {isSelected && <ArrowRightOutlined style={{ color: 'var(--primary)', fontSize: 11 }} />}
                 </div>
               </div>
             </div>

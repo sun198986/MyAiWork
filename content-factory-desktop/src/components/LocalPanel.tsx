@@ -59,7 +59,7 @@ export function LocalPanel({
 
       {/* 城市选择 */}
       <div style={{ padding: '0 12px 12px' }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: '#666', marginBottom: 6 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
           <EnvironmentOutlined /> 选择城市
         </div>
         <Space.Compact style={{ width: '100%' }}>
@@ -99,7 +99,7 @@ export function LocalPanel({
 
       {/* 本地热点 */}
       <div style={{ padding: '0 12px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: '#666' }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
           {city ? `${city}本地热门` : '本地热门'}
         </span>
         {topics.length > 0 && <Tag color="red" style={{ margin: 0 }}>{topics.length}</Tag>}
@@ -116,7 +116,7 @@ export function LocalPanel({
 
       {/* 自定义本地话题 */}
       <div style={{ padding: '0 12px 20px' }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: '#666', marginBottom: 6 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
           <EditOutlined /> 没有合适的？直接写本地话题
         </div>
         <Input.TextArea

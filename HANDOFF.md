@@ -20,7 +20,8 @@
 - 发布前做查重、法律风险、事实风险预检
 - **半自动发布到头条号**：程序打开发布页并填入标题、正文、封面、配图；用户在应用内点「确认发布」后，程序才代点平台发布按钮
 - 启动后驻留 Windows 任务栏托盘；关闭应用窗口后服务继续在后台运行，可从托盘重新打开或退出
-- 左侧功能菜单：内容发现（全网热榜、选题灵感）与头条运营（头条热榜、本地投稿、账号与发布）
+- 左侧图标导航：内容发现（全网热榜、选题灵感）与头条运营（头条热榜、本地投稿、账号与发布）
+- 5 套主题（经典蓝 / 葡萄紫 / 薄荷绿 / 暖阳橙 / 自定义取色），在「设置 → 界面主题」即时切换并保存在本机
 
 技术栈：Vite 4 + React 18 + TypeScript + Ant Design 5；Node.js 负责本地静态服务和 API；Playwright Core + 系统 Edge 负责封面/配图渲染和头条发布。
 
@@ -98,6 +99,7 @@ content-factory-desktop/
 ├─ toutiaoPublisher.js      # 头条号登录、打开发布页、填内容、传封面/配图
 ├─ src/
 │  ├─ App.tsx               # 全局状态、生成流程、发布流程
+│  ├─ theme.tsx             # 主题色、Ant Design ConfigProvider、CSS 变量
 │  ├─ types.ts              # HotTopic / Article 等类型
 │  ├─ components/
 │  │  ├─ ArticlePanel.tsx   # 文章、封面、配图、发布前检查 UI
@@ -252,7 +254,10 @@ content-factory-desktop/
    托盘由 `tray.ps1` 通过 `System.Windows.Forms.NotifyIcon` 创建，`start.js` 用 `-EncodedCommand` 启动它，避免中文乱码。托盘进程会监视父进程 PID，Node 退出后自动清理。若任务栏开启了自动隐藏，或图标被收进 `^` 溢出区，需要先展开/拖出任务栏才能看到。
 
 12. **页面导航集中在 App.tsx 的 AppView**
-   `view` 取 `hot` / `idea` / `toutiao-hot` / `toutiao-local` / `toutiao-account`。新增页面时同步更新 `VIEW_META` 和左侧菜单；头条热榜固定用 `activePlatform = '头条'`，不要直接依赖 `platform` 状态。
+   `view` 取 `hot` / `idea` / `toutiao-hot` / `toutiao-local` / `toutiao-account`。新增页面时同步更新 `VIEW_META` 和左侧图标导航；头条热榜固定用 `activePlatform = '头条'`，不要直接依赖 `platform` 状态。
+
+13. **主题色由 CSS 变量驱动**
+   `theme.tsx` 定义 4 套预设主题和 1 个自定义主题，`AppThemeProvider` 会写入 `--primary`、`--app-bg`、`--sidebar-bg`、`--primary-soft` 到 `document.documentElement`（浅色由 `color-mix` 从主色推导，自定义颜色也能自动配套）。自定义颜色保存在 `localStorage.cf_theme_custom`，当前主题保存在 `cf_theme`。自定义组件请优先使用这些变量和 `--surface` / `--border` / `--text-*`，不要写死白色或灰色，否则切换主题时会不协调。Ant Design 的主色通过 ConfigProvider 同步。
 
 ---
 
@@ -271,7 +276,9 @@ content-factory-desktop/
 - 头条半自动发布（标题、正文、封面、配图）
 - 应用内「确认发布」：用户检查后二次确认，程序才代点平台发布按钮
 - 任务栏托盘：双击打开窗口、关闭窗口后台继续运行、右键退出
-- 左侧功能菜单：「内容发现」全网热榜/选题灵感，「头条运营」头条热榜/本地投稿/账号与发布
+- 左侧图标导航：「内容发现」全网热榜/选题灵感，「头条运营」头条热榜/本地投稿/账号与发布
+- 仿企业后台的卡片式布局：浅色背景、白色圆角卡片、图标侧栏
+- 5 套主题：经典蓝、葡萄紫、薄荷绿、暖阳橙，以及可自由取色的「自定义」，设置内即时切换并持久化
 - 头条运营集中管理：头条号登录、发布进度、定时写稿
 - 文章页「头条发布」操作分组：发布检查、填入发布页、确认发布
 

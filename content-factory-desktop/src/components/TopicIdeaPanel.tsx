@@ -62,7 +62,7 @@ function IdeaRow({
       <div style={{ marginTop: 4, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         <Tag color={color} style={{ fontSize: 10, lineHeight: '16px', margin: 0 }}>{label}</Tag>
         {topic.hotValue > 0 && (
-          <span style={{ fontSize: 11, color: '#999' }}>🔥 {fmtHot(topic.hotValue)}</span>
+          <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>🔥 {fmtHot(topic.hotValue)}</span>
         )}
         {selected && <ArrowRightOutlined style={{ color: '#ff4757', fontSize: 11 }} />}
       </div>
@@ -74,7 +74,7 @@ function Section({ title, hint, children }: { title: string; hint: string; child
   return (
     <div>
       <div style={{ padding: '12px 16px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: '#666' }}>{title}</span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>{title}</span>
         <span style={{ fontSize: 10, color: '#bbb' }}>{hint}</span>
       </div>
       {children}
@@ -93,7 +93,7 @@ export function TopicIdeaPanel({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       {/* 搜索区 */}
-      <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0' }}>
+      <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
         <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>💡 选题灵感</div>
         <Input.Search
           value={keyword}
@@ -109,7 +109,7 @@ export function TopicIdeaPanel({
         </div>
         {recent.length > 0 && (
           <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <span style={{ fontSize: 11, color: '#999' }}>最近：</span>
+            <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>最近：</span>
             {recent.map(k => (
               <Tag
                 key={k}
@@ -158,7 +158,7 @@ export function TopicIdeaPanel({
                 block
                 size="small"
                 onClick={() => onUseRecommendation(recom.topic)}
-                style={{ marginTop: 8, background: '#fff', color: '#764ba2', border: 'none', fontWeight: 700 }}
+                style={{ marginTop: 8, background: 'var(--surface)', color: '#764ba2', border: 'none', fontWeight: 700 }}
               >
                 {selectedTopic?.title === recom.topic.title ? '✓ 已采用' : '采用这个选题'}
               </Button>
@@ -178,8 +178,8 @@ export function TopicIdeaPanel({
             <Spin tip="正在联想..." />
           </div>
         ) : !searched ? (
-          <div style={{ padding: '18px 16px', fontSize: 12, color: '#999', lineHeight: 2 }}>
-            <div style={{ fontWeight: 700, color: '#666', fontSize: 13, marginBottom: 6 }}>选题四大来源</div>
+          <div style={{ padding: '18px 16px', fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 2 }}>
+            <div style={{ fontWeight: 700, color: 'var(--text-secondary)', fontSize: 13, marginBottom: 6 }}>选题四大来源</div>
             <div>💬 评论区：爆款内容下用户问得最多的问题</div>
             <div>
               🔍 搜索联想：输入关键词看下拉推荐{' '}

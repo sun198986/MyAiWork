@@ -1,3 +1,19 @@
+/* ══════ 主题变量（由 theme.tsx 覆盖）══════ */
+:root {
+  --primary: #3b6cf6;
+  --primary-soft: #e7efff;
+  --app-bg: #eef3fc;
+  --sidebar-bg: #e9f0ff;
+  --surface: #ffffff;
+  --surface-soft: #f7f9fc;
+  --border: #e5ebf5;
+  --text: #1f2937;
+  --text-secondary: #667085;
+  --text-tertiary: #98a2b3;
+  --shadow-card: 0 2px 12px rgba(16, 24, 40, 0.04);
+  --radius-card: 16px;
+}
+
 /* ══════ 全局 ══════ */
 * {
   margin: 0;
@@ -9,10 +25,92 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  background: var(--app-bg);
+  color: var(--text);
 }
 
-#root {
+html, body, #root {
   height: 100vh;
+}
+
+.ant-layout {
+  background: transparent;
+}
+
+/* ══════ 页面标题 ══════ */
+.app-page-title {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.app-page-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ══════ 卡片 ══════ */
+.app-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+/* ══════ 左侧图标导航 ══════ */
+.app-nav-item {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 0;
+  color: var(--text-tertiary);
+  transition: color 0.18s;
+}
+
+.app-nav-item:hover {
+  color: var(--primary);
+}
+
+.app-nav-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  transition: all 0.18s;
+}
+
+.app-nav-item.active {
+  color: var(--primary);
+}
+
+.app-nav-item.active .app-nav-icon {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--primary) 32%, transparent);
+}
+
+.app-nav-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+}
+
+.app-nav-item.active .app-nav-label {
+  font-weight: 700;
 }
 
 /* ══════ 滚动条 ══════ */

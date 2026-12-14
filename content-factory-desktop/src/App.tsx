@@ -1,9 +1,9 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import {
-  Layout, Input, Select, Button, Divider, message, Segmented,
-  Drawer, Badge, Modal, Menu,
+  Layout, Input, Select, Button, Divider, Space, message, Segmented,
+  Drawer, Tooltip, Badge, Modal,
 } from 'antd'
-import type { MenuProps } from 'antd'
 import {
   FireOutlined, EditOutlined, SettingOutlined,
   ThunderboltOutlined, ReloadOutlined, BookOutlined,
@@ -15,6 +15,7 @@ import { LocalPanel } from './components/LocalPanel'
 import { ToutiaoAccountModal } from './components/ToutiaoAccountModal'
 import { ToutiaoAccountPanel } from './components/ToutiaoAccountPanel'
 import { ArticlePanel } from './components/ArticlePanel'
+import { useAppTheme, THEME_PRESETS } from './theme'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
 import { fetchLocalTopics } from './services/localFeed'
 import {
@@ -56,7 +57,29 @@ const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
   'toutiao-account': { title: '账号与发布', subtitle: '头条号登录、发布进度与定时写稿' },
 }
 
+function NavItem({ icon, label, active, onClick }: {
+  icon: ReactNode
+  label: string
+  active: boolean
+  onClick: () => void
+}) {
+  return (
+    <Tooltip title={label} placement="right" mouseEnterDelay={0.5}>
+      <button
+        type="button"
+        className={`app-nav-item${active ? ' active' : ''}`}
+        onClick={onClick}
+      >
+        <span className="app-nav-icon">{icon}</span>
+        <span className="app-nav-label">{label}</span>
+      </button>
+    </Tooltip>
+  )
+}
+
 export default function App() {
+  const { themeKey, setThemeKey, customColor, setCustomColor } = useAppTheme()
+
   // ── 设置 ──
   const [apiKey, setApiKey] = useState(() => localStorage.getItem('cf_api_key') || 'magpie')
   const [model, setModel] = useState<ModelChoice>(() => {
@@ -730,124 +753,119 @@ export default function App() {
     ? (view === 'toutiao-hot' ? '🔥 头条热榜' : '🔥 实时热点')
     : `${PLATFORM_ICON[activePlatform]} ${activePlatform}热榜`
 
-  const menuItems: MenuProps['items'] = [
-    {
-      type: 'group',
-      label: '内容发现',
-      children: [
-        { key: 'hot', icon: <FireOutlined />, label: '全网热榜' },
-        { key: 'idea', icon: <BulbOutlined />, label: '选题灵感' },
-      ],
-    },
-    {
-      type: 'group',
-      label: '头条运营',
-      children: [
-        { key: 'toutiao-hot', icon: <FireOutlined style={{ color: '#ff4d4f' }} />, label: '头条热榜' },
-        { key: 'toutiao-local', icon: <EnvironmentOutlined />, label: '本地投稿' },
-        { key: 'toutiao-account', icon: <UserOutlined />, label: '账号与发布' },
-      ],
-    },
-  ]
-
   return (
     <Layout style={{ height: '100vh' }}>
       {/* ══ 左侧功能菜单 ══ */}
       <Sider
-        width={196}
+        width={76}
         theme="light"
-        style={{ background: '#fff', borderRight: '1px solid #f0f0f0', flexShrink: 0 }}
+        style={{ background: 'var(--sidebar-bg)', flexShrink: 0 }}
       >
-        <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+        <div style={{
+          height: '100%', display: 'flex', flexDirection: 'column',
+          alignItems: 'center', padding: '14px 8px',
+        }}>
           <div style={{
-            height: 56, display: 'flex', alignItems: 'center', gap: 8,
-            padding: '0 18px', fontSize: 16, fontWeight: 800, flexShrink: 0,
+            width: 44, height: 44, borderRadius: 14, flexShrink: 0,
+            background: 'var(--primary)', color: '#fff',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            boxShadow: '0 8px 18px color-mix(in srgb, var(--primary) 30%, transparent)',
+            marginBottom: 20,
           }}>
-            <ThunderboltOutlined style={{ color: '#4d6bfe', fontSize: 20 }} />
-            AI 内容工厂
+            <ThunderboltOutlined style={{ fontSize: 22 }} />
           </div>
 
-          <Menu
-            mode="inline"
-            selectedKeys={[view]}
-            onClick={({ key }) => openView(key as AppView)}
-            items={menuItems}
-            style={{ borderInlineEnd: 'none', flex: 1, overflow: 'auto', paddingTop: 4 }}
-          />
+          <nav style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <NavItem icon={<FireOutlined />} label="热榜" active={view === 'hot'} onClick={() => openView('hot')} />
+            <NavItem icon={<BulbOutlined />} label="灵感" active={view === 'idea'} onClick={() => openView('idea')} />
+            <div style={{ height: 1, background: 'color-mix(in srgb, var(--primary) 12%, transparent)', margin: '8px 14px' }} />
+            <NavItem icon={<RocketOutlined />} label="头条" active={view === 'toutiao-hot'} onClick={() => openView('toutiao-hot')} />
+            <NavItem icon={<EnvironmentOutlined />} label="本地" active={view === 'toutiao-local'} onClick={() => openView('toutiao-local')} />
+            <NavItem icon={<UserOutlined />} label="账号" active={view === 'toutiao-account'} onClick={() => openView('toutiao-account')} />
+          </nav>
 
-          <div style={{ borderTop: '1px solid #f0f0f0', padding: 12, flexShrink: 0 }}>
-            <div
-              onClick={() => setView('toutiao-account')}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 8,
-                padding: '8px 10px', borderRadius: 8, cursor: 'pointer', marginBottom: 8,
-                background: view === 'toutiao-account' ? '#eef2ff' : '#fafafa',
-                border: `1px solid ${view === 'toutiao-account' ? '#c7d2fe' : '#f0f0f0'}`,
-              }}
-            >
-              <Badge status={publishStatus?.hasSession ? 'success' : 'default'} />
-              <span style={{ fontSize: 12, color: publishStatus?.hasSession ? '#389e0d' : '#888' }}>
-                {publishStatus?.hasSession ? '头条号已连接' : '头条号未连接'}
-              </span>
-            </div>
-            <Button
-              block
-              size="small"
-              icon={<SettingOutlined />}
-              onClick={() => setSettingsOpen(true)}
-            >
-              设置
-            </Button>
-            <div style={{ fontSize: 11, color: '#bbb', marginTop: 10, textAlign: 'center' }}>
-              {model === 'qwen4-max' ? 'Qwen4 Max' : 'DeepSeek Flash'} · {style}
-            </div>
-          </div>
+          <div style={{ flex: 1 }} />
+
+          <Tooltip title={publishStatus?.hasSession ? '头条号已连接' : '头条号未连接'} placement="right">
+            <div style={{
+              width: 10, height: 10, borderRadius: '50%', marginBottom: 10,
+              background: publishStatus?.hasSession ? '#22c55e' : '#cbd5e1',
+              boxShadow: publishStatus?.hasSession ? '0 0 0 3px rgba(34,197,94,.12)' : 'none',
+            }} />
+          </Tooltip>
+          <NavItem icon={<SettingOutlined />} label="设置" active={false} onClick={() => setSettingsOpen(true)} />
         </div>
       </Sider>
 
       <Layout>
-        {/* ══ 顶部标题栏 ══ */}
+        {/* ══ 页面标题 ══ */}
         <Header style={{
-          height: 52, lineHeight: '52px', background: '#fff',
-          borderBottom: '1px solid #f0f0f0', padding: '0 20px',
-          display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0,
+          height: 'auto', lineHeight: 1.2, background: 'transparent',
+          padding: '22px 24px 14px', display: 'flex', alignItems: 'flex-start',
+          gap: 16, flexShrink: 0,
         }}>
-          <span style={{ fontSize: 15, fontWeight: 700, color: '#333' }}>
-            {VIEW_META[view].title}
-          </span>
-          <span style={{ fontSize: 12, color: '#999' }}>{VIEW_META[view].subtitle}</span>
-          <div style={{ flex: 1 }} />
-          {isHotView && (
-            <Button icon={<ReloadOutlined />} size="small" onClick={refreshTopics} loading={loadingTopics}>
-              刷新
-            </Button>
-          )}
-          {view === 'toutiao-local' && (
-            <Button
-              icon={<ReloadOutlined />}
-              size="small"
-              onClick={() => loadLocalTopics(city || undefined)}
-              loading={localLoading}
-            >
-              刷新本地
-            </Button>
-          )}
-          {view === 'toutiao-account' && (
-            <Button
-              icon={<UserOutlined />}
-              size="small"
-              onClick={() => setAccountOpen(true)}
-            >
-              账号管理
-            </Button>
-          )}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="app-page-title">{VIEW_META[view].title}</div>
+            <div className="app-page-subtitle">
+              <span style={{
+                width: 7, height: 7, borderRadius: '50%', display: 'inline-block',
+                background: publishStatus?.hasSession ? '#22c55e' : '#f59e0b',
+              }} />
+              <span>{publishStatus?.hasSession ? '头条号已连接' : '头条号未连接'}</span>
+              <span style={{ color: 'var(--text-tertiary)' }}>·</span>
+              <span>{VIEW_META[view].subtitle}</span>
+            </div>
+          </div>
+
+          <Space size={8}>
+            {isHotView && (
+              <Tooltip title="刷新热点">
+                <Button
+                  icon={<ReloadOutlined />}
+                  shape="circle"
+                  onClick={refreshTopics}
+                  loading={loadingTopics}
+                  style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                />
+              </Tooltip>
+            )}
+            {view === 'toutiao-local' && (
+              <Tooltip title="刷新本地">
+                <Button
+                  icon={<ReloadOutlined />}
+                  shape="circle"
+                  onClick={() => loadLocalTopics(city || undefined)}
+                  loading={localLoading}
+                  style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                />
+              </Tooltip>
+            )}
+            <Tooltip title="头条号">
+              <Badge dot={Boolean(publishStatus?.hasSession)} color="#22c55e" offset={[-4, 4]}>
+                <Button
+                  icon={<UserOutlined />}
+                  shape="circle"
+                  onClick={() => openView('toutiao-account')}
+                  style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                />
+              </Badge>
+            </Tooltip>
+            <Tooltip title="设置">
+              <Button
+                icon={<SettingOutlined />}
+                shape="circle"
+                onClick={() => setSettingsOpen(true)}
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+              />
+            </Tooltip>
+          </Space>
         </Header>
 
-      <Content style={{ display: 'flex', flex: 1, overflow: 'hidden', background: '#fafafa' }}>
+      <Content style={{ display: 'flex', flex: 1, overflow: 'hidden', background: 'transparent', padding: '0 24px 20px', gap: 16 }}>
         {/* ══ 左：热点列表 ══ */}
-        <div style={{
-          width: 360, flexShrink: 0, borderRight: '1px solid #f0f0f0',
-          background: '#fff', display: 'flex', flexDirection: 'column',
+        <div className="app-card" style={{
+          width: 340, flexShrink: 0,
+          display: 'flex', flexDirection: 'column', overflow: 'hidden',
         }}>
           {isHotView ? (<>
           {view === 'hot' && (
@@ -862,7 +880,7 @@ export default function App() {
               />
             </div>
           )}
-          <div style={{ padding: '14px 16px', borderBottom: '1px solid #f0f0f0' }}>
+          <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: activePlatform === '头条' ? 10 : 0 }}>
               <span style={{ fontWeight: 700, fontSize: 15 }}>{platformTitle}</span>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -972,7 +990,7 @@ export default function App() {
         </div>
 
         {/* ══ 右：创作区 ══ */}
-        <div style={{ flex: 1, overflow: 'auto' }}>
+        <div className="app-card" style={{ flex: 1, overflow: 'auto' }}>
           <div className="article-shell">
             <ArticlePanel
               selectedTopic={selectedTopic}
@@ -1013,18 +1031,70 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
       >
         <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>本地网关 Token</div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10, color: 'var(--text-tertiary)' }}>界面主题</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+            {Object.values(THEME_PRESETS).map(p => {
+              const active = themeKey === p.key
+              const swatch = p.key === 'custom' ? customColor : p.primary
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setThemeKey(p.key)}
+                  style={{
+                    border: `1px solid ${active ? swatch : 'var(--border)'}`,
+                    background: active ? 'var(--primary-soft)' : 'var(--surface)',
+                    borderRadius: 10, padding: '10px 2px', cursor: 'pointer',
+                    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
+                    transition: 'all .18s',
+                  }}
+                >
+                  <span style={{
+                    width: 22, height: 22, borderRadius: '50%', background: swatch,
+                    boxShadow: '0 3px 8px rgba(0,0,0,.12)',
+                  }} />
+                  <span style={{
+                    fontSize: 10.5, fontWeight: active ? 700 : 500,
+                    color: active ? swatch : 'var(--text-secondary)',
+                    whiteSpace: 'nowrap',
+                  }}>{p.label}</span>
+                </button>
+              )
+            })}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+            <input
+              type="color"
+              value={customColor}
+              onChange={e => setCustomColor(e.target.value)}
+              style={{
+                width: 36, height: 28, padding: 0, border: 'none',
+                background: 'transparent', cursor: 'pointer',
+              }}
+              title="选择任意主题色"
+            />
+            <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+              自定义主题色，点色块可自由选色
+            </span>
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 6 }}>切换后立即生效，并保存在本机。</div>
+        </div>
+
+        <Divider style={{ margin: '0 0 20px' }} />
+
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: 'var(--text-tertiary)' }}>本地网关 Token</div>
           <Input.Password
             value={apiKey}
             onChange={e => setApiKey(e.target.value)}
             placeholder="magpie"
             size="small"
           />
-          <div style={{ fontSize: 11, color: '#bbb', marginTop: 4 }}>默认 magpie，走本地百炼网关</div>
+          <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 4 }}>默认 magpie，走本地百炼网关</div>
         </div>
 
         <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>AI 模型</div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: 'var(--text-tertiary)' }}>AI 模型</div>
           <Select
             value={model}
             onChange={v => setModel(v)}
@@ -1038,7 +1108,7 @@ export default function App() {
         </div>
 
         <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>写作风格</div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: 'var(--text-tertiary)' }}>写作风格</div>
           <Select
             value={style}
             onChange={v => setStyle(v)}
@@ -1072,7 +1142,7 @@ export default function App() {
 
         {/* 自定义话题 */}
         <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: '#999' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: 'var(--text-tertiary)' }}>
             <EditOutlined /> 自定义话题
           </div>
           <Input.TextArea
@@ -1096,7 +1166,7 @@ export default function App() {
         </div>
 
         <Divider />
-        <div style={{ fontSize: 12, color: '#bbb' }}>
+        <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
           <BookOutlined /> 历史文章功能即将上线
         </div>
       </Drawer>

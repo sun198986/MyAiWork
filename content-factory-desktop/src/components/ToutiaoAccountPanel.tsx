@@ -61,7 +61,7 @@ export function ToutiaoAccountPanel({
         border: `1px solid ${connected ? '#b7eb8f' : '#ffe0b2'}`,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, color: '#333' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
             <UserOutlined /> 头条号
           </span>
           <Tag color={connected ? 'green' : waiting ? 'blue' : 'orange'} style={{ marginInlineEnd: 0 }}>
@@ -81,7 +81,7 @@ export function ToutiaoAccountPanel({
         )}
 
         {status?.lastPublish?.at && (
-          <div style={{ marginTop: 8, fontSize: 11, color: '#999' }}>
+          <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-tertiary)' }}>
             上次操作：{new Date(status.lastPublish.at).toLocaleString('zh-CN')}
             {status.lastPublish.message ? ` · ${status.lastPublish.message}` : ''}
           </div>
@@ -112,21 +112,21 @@ export function ToutiaoAccountPanel({
       {/* 发布进度 */}
       <div style={{
         marginTop: 12, borderRadius: 12, padding: 14,
-        background: '#fff', border: '1px solid #f0f0f0',
+        background: 'var(--surface)', border: '1px solid var(--border)',
       }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: '#333', marginBottom: 10 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginBottom: 10 }}>
           <SafetyCertificateOutlined /> 发布进度
         </div>
         {article ? (
           <div style={{
             fontSize: 12, color: '#555', lineHeight: 1.7, marginBottom: 10,
-            background: '#fafafa', borderRadius: 8, padding: '8px 10px',
+            background: 'var(--surface-soft)', borderRadius: 8, padding: '8px 10px',
           }}>
-            <div style={{ fontSize: 11, color: '#999', marginBottom: 2 }}>当前文章</div>
-            <div style={{ fontWeight: 600, color: '#333' }}>{article.title}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 2 }}>当前文章</div>
+            <div style={{ fontWeight: 600, color: 'var(--text)' }}>{article.title}</div>
           </div>
         ) : (
-          <div style={{ fontSize: 12, color: '#999', marginBottom: 10 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 10 }}>
             还没有文章。先从「全网热榜」「头条热榜」或「本地投稿」选一个话题生成。
           </div>
         )}
@@ -151,20 +151,20 @@ export function ToutiaoAccountPanel({
       {/* 定时写稿 */}
       <div style={{
         marginTop: 12, borderRadius: 12, padding: 14,
-        background: '#fff', border: '1px solid #f0f0f0',
+        background: 'var(--surface)', border: '1px solid var(--border)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-          <span style={{ fontSize: 14, fontWeight: 700, color: '#333' }}>
+          <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
             <ClockCircleOutlined /> 定时写稿
           </span>
           <Switch size="small" checked={scheduleEnabled} onChange={onScheduleEnabledChange} />
         </div>
-        <div style={{ fontSize: 12, color: '#999', lineHeight: 1.7, marginBottom: scheduleEnabled ? 10 : 0 }}>
+        <div style={{ fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 1.7, marginBottom: scheduleEnabled ? 10 : 0 }}>
           每天自动抓取娱乐热点并生成一篇头条稿；不会自动发布。
         </div>
         {scheduleEnabled && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ fontSize: 12, color: '#666' }}>执行时间</span>
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>执行时间</span>
             <TimePicker
               size="small"
               value={dayjs(scheduleTime, 'HH:mm')}
