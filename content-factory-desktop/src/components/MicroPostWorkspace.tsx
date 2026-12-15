@@ -6,9 +6,9 @@ import {
 } from '@ant-design/icons'
 import type { ModelChoice } from '../types'
 import {
-  pickDailyAngles, generateMicroPosts,
+  pickDailyAngles, generateMicroPosts, pickDailyInsight, generateInsightPost,
 } from '../services/microPost'
-import type { MicroAngle, MicroPost } from '../services/microPost'
+import type { MicroAngle, MicroPost, InsightTopic } from '../services/microPost'
 import { confirmToutiaoPublish, publishMicroPost } from '../services/publisher'
 import { reviewMicroPost } from '../services/review'
 import type { ArticleReview, ReviewIssue, RiskLevel } from '../services/review'
@@ -62,6 +62,7 @@ const STORAGE_DATE = 'cf_micro_date'
 const STORAGE_ANGLES = 'cf_micro_angles'
 const STORAGE_POSTS = 'cf_micro_posts'
 const STORAGE_SELECTED = 'cf_micro_selected'
+const STORAGE_INSIGHT_TOPIC = 'cf_micro_insight_topic'
 
 function todayKey() {
   return new Date().toDateString()
@@ -98,6 +99,13 @@ export function MicroPostWorkspace({ apiKey, model, connected, onOpenAccount }: 
   const [notice, setNotice] = useState('')
   const [review, setReview] = useState<ArticleReview | null>(null)
   const [reviewing, setReviewing] = useState(false)
+  const [insightTopic, setInsightTopic] = useState<InsightTopic>(() => {
+    const saved = freshToday ? readJson<InsightTopic | null>(STORAGE_INSIGHT_TOPIC, null) : null
+    return saved?.title ? saved : pickDailyInsight()
+  })
+  const [oneClickBusy, setOneClickBusy] = useState(false)
+  const [oneClickStep, setOneClickStep] = useState('')
+  const [oneClickError, setOneClickError] = useState('')
 
   const selected = useMemo(
     () => posts.find(p => p.id === selectedId) || posts[0] || null,
@@ -112,6 +120,9 @@ export function MicroPostWorkspace({ apiKey, model, connected, onOpenAccount }: 
   useEffect(() => {
     if (selectedId) localStorage.setItem(STORAGE_SELECTED, selectedId)
   }, [selectedId])
+  useEffect(() => {
+    localStorage.setItem(STORAGE_INSIGHT_TOPIC, JSON.stringify(insightTopic))
+  }, [insightTopic])
 
   // 选中的内容变了，之前填入的发布页就失效了
   const updateDraft = useCallback((value: string) => {
@@ -258,6 +269,64 @@ export function MicroPostWorkspace({ apiKey, model, connected, onOpenAccount }: 
     }
   }, [connected, draft, review])
 
+  /** 一键：按今日题目生成 → 发布检查 → 填入头条发布页（最终发布仍需手动确认） */
+  const oneClick = useCallback(async () => {
+    if (!apiKey) {
+      message.warning('请先在设置里填写网关 Token')
+      return
+    }
+    if (!connected) {
+      message.warning('请先到「账号与发布」扫码登录头条号')
+      onOpenAccount()
+      return
+    }
+    setOneClickBusy(true)
+    setOneClickError('')
+    setError('')
+    setNotice('')
+    try {
+      setOneClickStep('正在写今天的微头条…')
+      const gen = await generateInsightPost(insightTopic, model, apiKey)
+      if (gen.error || !gen.post) {
+        setOneClickError(gen.error || '生成失败，请重试')
+        return
+      }
+      setPosts([gen.post])
+      setSelectedId(gen.post.id)
+      setPrepared(false)
+      setReview(null)
+      localStorage.setItem(STORAGE_DATE, todayKey())
+
+      setOneClickStep('正在查重和检查法律、事实风险…')
+      const checked = await reviewMicroPost(
+        { title: insightTopic.title, content: gen.post.content },
+        model,
+        apiKey,
+      )
+      setReview(checked)
+      if (checked.verdict === '不建议发表') {
+        setOneClickError('检查结论为「不建议发表」，内容已放在下面编辑区，请按建议修改后重新检查')
+        message.warning('检查未通过，已停在编辑区')
+        return
+      }
+
+      setOneClickStep('正在填入头条微头条发布页…')
+      const result = await publishMicroPost(gen.post.content)
+      setPrepared(Boolean(result.readyToConfirm))
+      setNotice(result.message || '')
+      if (result.readyToConfirm) {
+        message.success('今日微头条已生成并填入发布页，请核对后点「确认发布」')
+      } else {
+        setOneClickError('自动填入可能不完整，请到头条窗口手动粘贴，或点下方「填入头条发布页」重试')
+      }
+    } catch (err: any) {
+      setOneClickError(err?.message || '一键流程失败，请重试')
+    } finally {
+      setOneClickBusy(false)
+      setOneClickStep('')
+    }
+  }, [apiKey, connected, insightTopic, model, onOpenAccount])
+
   const confirm = useCallback(() => {
     if (!prepared) {
       message.warning('请先点「填入头条发布页」')
@@ -326,6 +395,57 @@ export function MicroPostWorkspace({ apiKey, model, connected, onOpenAccount }: 
               {posts.length ? '重新生成 3 条' : '生成 3 条微头条'}
             </Button>
           </Space>
+        </div>
+
+        {/* 今日生活感悟 · 一键生成并填入发布页 */}
+        <div style={{
+          marginTop: 16, borderRadius: 14, padding: '16px 18px',
+          background: 'linear-gradient(135deg, var(--primary-soft), var(--surface))',
+          border: '1px solid var(--primary)',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div style={{ minWidth: 260, flex: 1 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: 'var(--primary)' }}>
+                今日生活感悟 · 每天自动换题
+              </div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)', marginTop: 6, lineHeight: 1.4 }}>
+                【{insightTopic.title}】
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.7 }}>
+                {insightTopic.category} · {insightTopic.hint}
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 230 }}>
+              <Button
+                type="primary"
+                icon={<ThunderboltOutlined />}
+                loading={oneClickBusy}
+                onClick={oneClick}
+              >
+                一键生成并填入发布页
+              </Button>
+              <div style={{ fontSize: 10, color: 'var(--text-tertiary)', textAlign: 'center' }}>
+                生成 → 查重 → 风险检查 → 填入发布页
+              </div>
+            </div>
+          </div>
+          {oneClickStep && (
+            <div style={{ marginTop: 10, fontSize: 12, color: 'var(--primary)' }}>
+              <Spin size="small" /> <span style={{ marginLeft: 6 }}>{oneClickStep}</span>
+            </div>
+          )}
+          {oneClickError && (
+            <Alert style={{ marginTop: 10 }} type="error" showIcon message={oneClickError} />
+          )}
+          {prepared && !oneClickBusy && (
+            <Alert
+              style={{ marginTop: 10 }}
+              type="success"
+              showIcon
+              message="内容已填入头条发布页"
+              description="请切到头条窗口核对文字和话题标签，然后回到页面下方点「确认发布」，再完成一次确认。程序不会自动提交。"
+            />
+          )}
         </div>
 
         {/* 今日灵感 */}

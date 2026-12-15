@@ -60,6 +60,120 @@ const ANGLE_BANK: AngleSeed[] = [
   { category: '情绪', title: '第一次说了不', hint: '一次得体地说“不”，以及之后的轻松或不安' },
 ]
 
+/** 生活感悟题库：每天按日期随机抽一个题目，写普通人的成长、生活和心态变化 */
+export interface InsightTopic {
+  id: string
+  category: string
+  title: string
+  hint: string
+}
+
+const SEED_DATE_KEY = '2026-12-15'
+
+/** 首日指定题目 */
+const SEED_TOPIC: Omit<InsightTopic, 'id'> = {
+  category: '人际',
+  title: '解决不了矛盾，就公开矛盾',
+  hint: '与其各自憋着猜，不如把话摊在桌面上说清楚',
+}
+
+const INSIGHT_BANK: Array<Omit<InsightTopic, 'id'>> = [
+  { category: '成长', title: '慢慢才发现，沉默也是一种回答', hint: '有些话不接，比争个输赢更省劲' },
+  { category: '人际', title: '别把别人的客气当真', hint: '“改天一起吃饭”听多了，就懂了' },
+  { category: '消费', title: '钱要花在让自己踏实的地方', hint: '一笔花完不后悔的钱，往往很普通' },
+  { category: '人际', title: '不是所有关系都要维护', hint: '有些人一年不联系，见面还是那样' },
+  { category: '成长', title: '越长大越不想解释', hint: '被误会的时候，先问问自己值不值得解释' },
+  { category: '生活', title: '先把自己的日子过稳', hint: '按时吃饭、按时睡觉，比什么都强' },
+  { category: '人际', title: '有些忙，帮一次就够了', hint: '帮惯了，别人就当成理所当然' },
+  { category: '心态', title: '情绪上来的时候先别做决定', hint: '那口气顺过去，很多话就不想说了' },
+  { category: '生活', title: '普通人的体面，是按时吃饭', hint: '再忙也别拿身体硬扛' },
+  { category: '成长', title: '别急着证明自己', hint: '刚工作那几年，总怕别人看不见自己' },
+  { category: '心态', title: '接受自己是个普通人', hint: '不是躺平，是终于不跟自己较劲了' },
+  { category: '人际', title: '该拒绝的时候，直接说不', hint: '第一次说“不”，天并没有塌' },
+  { category: '消费', title: '攒钱不是为了抠，是为了有底气', hint: '账户里那点余额，关键时候真能救命' },
+  { category: '家庭', title: '家里人说话难听，不一定是不爱你', hint: '他们只是不会好好说话' },
+  { category: '人际', title: '有些朋友，走着走着就散了', hint: '没有吵架，就是慢慢没话说了' },
+  { category: '健康', title: '身体给的提醒，别硬扛', hint: '一次熬夜后的心慌，比体检报告管用' },
+  { category: '成长', title: '比起赢，先把事情做完', hint: '不完美地开始，也比一直准备强' },
+  { category: '心态', title: '不必让所有人都满意', hint: '你又不是人民币，哪能人人都喜欢' },
+  { category: '成长', title: '慢一点，不代表落后', hint: '别人跑得快，不代表你走的路不对' },
+  { category: '生活', title: '日子是自己的，不用演给别人看', hint: '朋友圈里的体面，关了手机就没了' },
+  { category: '心态', title: '难的时候，先把今天过完', hint: '别一下子想完这一辈子' },
+  { category: '人际', title: '学会麻烦别人，也是一种本事', hint: '什么都自己扛，关系反而远了' },
+  { category: '职场', title: '别用忙来证明自己重要', hint: '忙到没空吃饭，不叫努力，叫不会安排' },
+  { category: '心态', title: '很多焦虑，是拿别人的进度表量自己', hint: '同龄人过得怎样，跟你其实没多大关系' },
+  { category: '人际', title: '道歉不丢人，死扛才累', hint: '一句“是我没想周到”，能省很多事' },
+  { category: '人际', title: '有些话，说给懂的人听就够了', hint: '不是所有人都配得上你的解释' },
+  { category: '职场', title: '工作只是工作，别把命搭进去', hint: '公司离了谁都转，家里离了你不行' },
+  { category: '生活', title: '普通人的安全感，是一点点攒出来的', hint: '存款、手艺、靠谱的朋友，都算' },
+]
+
+const INSIGHT_SYSTEM_PROMPT = `你是深耕普通人生活感悟的创作者，一直写普通人的成长、生活和心态变化。
+
+## 你是谁
+- 你过的是普通日子：上班、做饭、还房贷、跟家里人磨合
+- 你写的都是自己经历过、看见过的小事，不装专家，不端着
+- 读者是跟你一样的普通人，看完会觉得“这说的不就是我吗”
+
+## 语气（必须遵守）
+- 全程大白话，像跟老朋友聊天，不要书面语、不要排比、不要金句
+- 可以用：说白了、其实、慢慢才发现、说到底、你看、问题是、更麻烦的是、我后来才琢磨过来
+- 不要用：综上所述、由此可见、不难发现、总而言之、值得注意的是、随着……的发展、在当今社会
+- 不要鸡汤，不要喊口号，不要结尾强行升华；说完就停
+- 少用“人生”“岁月”“治愈”“松弛感”“人间烟火”“成年人的世界”这类大词
+- 句子短一点，能说“大家”就别说“公众”，能说“这事”就别说“该事件”
+
+## 内容要求
+- 从题目出发，写一个具体场景或一件小事，再落到一个真实的念头
+- 观点可以有点扎心，但不能刻薄、不能地图炮、不能教人使坏
+- 不编造新闻、数据、专家、机构；不虚构离奇经历冒充事实
+- 不点名具体的人、公司、单位，不泄露他人隐私，不消费悲剧
+- 结尾用一句大白话收住，不要“愿你……”“希望我们都能……”这种句子`
+
+/** 日期转成稳定 key，同一天拿到同一个题目 */
+function dateKey(date: Date): string {
+  const m = `${date.getMonth() + 1}`.padStart(2, '0')
+  const d = `${date.getDate()}`.padStart(2, '0')
+  return `${date.getFullYear()}-${m}-${d}`
+}
+
+function hashString(text: string): number {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+/** 固定种子的伪随机数，保证同一天题目不变 */
+function seededRandom(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** 按日期抽当天的生活感悟题目；首日为指定题目 */
+export function pickDailyInsight(date = new Date()): InsightTopic {
+  const key = dateKey(date)
+  if (key === SEED_DATE_KEY) {
+    return { ...SEED_TOPIC, id: `insight-${key}` }
+  }
+  const rand = seededRandom(hashString(key))
+  const pool = [...INSIGHT_BANK]
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+  }
+  const picked = pool[0] || SEED_TOPIC
+  return { ...picked, id: `insight-${key}` }
+}
+
 const SYSTEM_PROMPT = `你是一个普通人在今日头条发微头条，不是作家，也不是小编。
 
 ## 语气
@@ -151,6 +265,99 @@ function parseItems(raw: string): Array<{ angle?: string; category?: string; con
     } catch {}
   }
   return []
+}
+
+/** 从模型返回里取一条正文，兼容 JSON 和纯文本 */
+function parseSingleContent(raw: string): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim()
+  if (!cleaned) return ''
+
+  const start = cleaned.indexOf('{')
+  const end = cleaned.lastIndexOf('}')
+  if (start >= 0 && end > start) {
+    try {
+      const data = JSON.parse(cleaned.slice(start, end + 1))
+      const content = data?.content || data?.text || data?.items?.[0]?.content
+      if (typeof content === 'string' && content.trim()) return content.trim()
+    } catch {}
+  }
+  // 没有 JSON 就当纯正文；看起来像残缺 JSON 的不要
+  if (/^[{[]/.test(cleaned) && !/[。！？]/.test(cleaned)) return ''
+  return cleaned
+}
+
+/** 围绕一个生活感悟题目，生成一条微头条 */
+export async function generateInsightPost(
+  topic: InsightTopic,
+  model: ModelChoice,
+  apiKey: string,
+): Promise<{ post?: MicroPost; error?: string }> {
+  if (!apiKey) return { error: '请先设置网关 Token' }
+  if (!topic?.title) return { error: '请先选一个题目' }
+
+  const today = new Date()
+  const dateText = `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日`
+
+  const prompt = `今天是 ${dateText}。请以【${topic.title}】为题，写一条今日头条「微头条」。
+
+【题目分类】${topic.category}
+【这个题可以往哪写】${topic.hint}
+
+【输出要求】
+- 只写这一条，150-300 字，像普通人随手发的一条动态，不要写成小作文
+- 开头别复述题目，直接从一件具体的小事或一个场景写起
+- 中间说清楚自己怎么想通的，用大白话，可以有转折和自嘲
+- 结尾一句大白话收住，不要鸡汤、不要口号、不要“愿你”“希望我们都能”
+- 不编造新闻、数据、专家、机构，不点名具体的人或单位
+- 直接写正文，不要标题、不要分点、不要 Markdown
+- 正文最后单独一行放 2-3 个话题标签，标签前后都要有 # 号，格式如 #普通人生活# #成长感悟#
+- 只输出严格 JSON，不要代码块、不要解释：
+{"content":"正文（含话题标签）"}`
+
+  try {
+    const response = await fetch('/api/llm/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: MODEL_MAP[model],
+        messages: [
+          { role: 'system', content: INSIGHT_SYSTEM_PROMPT },
+          { role: 'user', content: prompt },
+        ],
+        max_tokens: 2048,
+        temperature: 0.9,
+      }),
+    })
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}))
+      throw new Error((err as any).error?.message || `HTTP ${response.status}`)
+    }
+
+    const data = await response.json()
+    const raw: string = data.choices?.[0]?.message?.content || ''
+    const content = normalizeHashtags(parseSingleContent(raw)).slice(0, 2000)
+    if (!content.trim()) throw new Error('AI 返回格式异常，请重试')
+
+    return {
+      post: {
+        id: `micro-insight-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        angle: topic.title,
+        category: topic.category,
+        content,
+        createdAt: new Date().toISOString(),
+      },
+    }
+  } catch (err: any) {
+    return { error: err?.message || '生成失败，请检查网关和网络' }
+  }
 }
 
 export async function generateMicroPosts(

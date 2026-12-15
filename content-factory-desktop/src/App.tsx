@@ -57,7 +57,7 @@ const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
   hot: { title: '全网热榜', subtitle: '多平台热点，选中即可写稿' },
   idea: { title: '选题灵感', subtitle: '关键词联想与推荐选题' },
   'toutiao-hot': { title: '头条热榜', subtitle: '头条实时热点与娱乐写稿' },
-  'toutiao-micro': { title: '日常微头条', subtitle: '每天 3 条生活灵感，确认后再发布' },
+  'toutiao-micro': { title: '日常微头条', subtitle: '每天一道生活感悟，一键生成、检查后填入发布页' },
   'toutiao-local': { title: '本地投稿', subtitle: '头条本地频道，带同城话题' },
   'toutiao-account': { title: '账号与发布', subtitle: '头条号登录、发布进度与定时写稿' },
 }
