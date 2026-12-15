@@ -99,6 +99,11 @@ export function confirmToutiaoPublish(mode: 'article' | 'micro' = 'article'): Pr
   return request<ConfirmPublishResult>('confirm', 'POST', { mode })
 }
 
+/** 关闭头条发布窗口（放弃本次已填入的内容） */
+export function closeToutiaoPublishWindow(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('close', 'POST')
+}
+
 /** 把 Markdown 转成适合粘贴进富文本编辑器的纯文本 */
 export function markdownToPlain(markdown: string): string {
   return markdown

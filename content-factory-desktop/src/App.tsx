@@ -8,7 +8,7 @@ import {
   FireOutlined, EditOutlined, SettingOutlined,
   ThunderboltOutlined, ReloadOutlined, BookOutlined,
   RocketOutlined, UserOutlined, BulbOutlined, EnvironmentOutlined,
-  MessageOutlined,
+  MessageOutlined, CalendarOutlined,
 } from '@ant-design/icons'
 import { HotTopicPanel } from './components/HotTopicPanel'
 import { TopicIdeaPanel } from './components/TopicIdeaPanel'
@@ -17,6 +17,8 @@ import { ToutiaoAccountModal } from './components/ToutiaoAccountModal'
 import { ToutiaoAccountPanel } from './components/ToutiaoAccountPanel'
 import { ArticlePanel } from './components/ArticlePanel'
 import { MicroPostWorkspace } from './components/MicroPostWorkspace'
+import { DailyWorkspace } from './components/DailyWorkspace'
+import type { DailyPreview } from './components/DailyWorkspace'
 import { useAppTheme, THEME_PRESETS } from './theme'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
 import { fetchLocalTopics } from './services/localFeed'
@@ -24,14 +26,19 @@ import { LOCAL_ACTIVITY, getLocalActivityTask } from './services/localActivity'
 import type { LocalActivityContext } from './services/localActivity'
 import {
   getPublishStatus, startToutiaoLogin, logoutToutiao, publishToToutiao,
-  confirmToutiaoPublish, markdownToPlain,
+  publishMicroPost, confirmToutiaoPublish, closeToutiaoPublishWindow, markdownToPlain,
 } from './services/publisher'
 import type { PublishStatus } from './services/publisher'
 import { searchTopicIdeas } from './services/topicIdeas'
 import { recommendTopics } from './services/recommend'
 import type { Recommendation } from './services/recommend'
-import { reviewArticle } from './services/review'
+import { reviewArticle, reviewMicroPost } from './services/review'
 import type { ArticleReview } from './services/review'
+import { generateInsightPost } from './services/microPost'
+import {
+  defaultDailyKind, pickDailyPlan, readSavedDailyPlan, saveDailyPlan, markDailyUsed,
+} from './services/dailyPlan'
+import type { DailyKind, DailyPlan } from './services/dailyPlan'
 import { generateCover } from './services/cover'
 import type { CoverResult, CoverTemplate } from './services/cover'
 import { generateArticleImages } from './services/articleImages'
@@ -51,9 +58,10 @@ const PLATFORM_ICON: Record<Platform, string> = {
   '头条': '🔥', '微博': '💬', '抖音': '🎵', '知乎': '📘', 'B站': '📺',
 }
 
-type AppView = 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-micro' | 'toutiao-local' | 'toutiao-account'
+type AppView = 'daily' | 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-micro' | 'toutiao-local' | 'toutiao-account'
 
 const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
+  daily: { title: '今日一键创作', subtitle: '每天一个角度，生成、检查后填入发布页' },
   hot: { title: '全网热榜', subtitle: '多平台热点，选中即可写稿' },
   idea: { title: '选题灵感', subtitle: '关键词联想与推荐选题' },
   'toutiao-hot': { title: '头条热榜', subtitle: '头条实时热点与娱乐写稿' },
@@ -103,7 +111,9 @@ export default function App() {
   })
 
   // ── 页面导航 ──
-  const [view, setView] = useState<AppView>('hot')
+  const [view, setView] = useState<AppView>('daily')
+  const viewRef = useRef<AppView>('daily')
+  useEffect(() => { viewRef.current = view }, [view])
 
   // ── 热点数据 ──
   const [topics, setTopics] = useState<HotTopic[]>([])
@@ -151,6 +161,20 @@ export default function App() {
     return saved && getLocalActivityTask(saved) ? saved : 'change'
   })
   const localLoadedRef = useRef(false)
+
+  // ── 今日一键创作 ──
+  const [dailyPlan, setDailyPlan] = useState<DailyPlan>(() => {
+    const saved = readSavedDailyPlan()
+    return saved || pickDailyPlan(defaultDailyKind())
+  })
+  const [dailyRunning, setDailyRunning] = useState(false)
+  const [dailyStep, setDailyStep] = useState('')
+  const [dailyError, setDailyError] = useState('')
+  const [dailyReview, setDailyReview] = useState<ArticleReview | null>(null)
+  const [dailyPreview, setDailyPreview] = useState<DailyPreview | null>(null)
+  const [dailyPreparedKind, setDailyPreparedKind] = useState<'article' | 'micro' | null>(null)
+  const [dailyConfirming, setDailyConfirming] = useState(false)
+  const [dailyDone, setDailyDone] = useState(false)
 
   // ── 头条号发布 ──
   const [publishStatus, setPublishStatus] = useState<PublishStatus | null>(null)
@@ -348,7 +372,8 @@ export default function App() {
   // 切换平台自动加载（保留已生成的文章，只刷新列表）
   useEffect(() => {
     setCategory('全部')
-    loadTopics(platform)
+    const hotView = viewRef.current === 'hot' || viewRef.current === 'toutiao-hot' || viewRef.current === 'idea'
+    loadTopics(platform, !hotView)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [platform])
 
@@ -675,6 +700,233 @@ export default function App() {
     })
   }, [publishPrepared, confirmingPublish, refreshPublishStatus])
 
+  // ── 今日一键创作 ──
+  const changeDailyKind = useCallback((kind: DailyKind) => {
+    if (dailyRunning) return
+    const plan = pickDailyPlan(kind)
+    setDailyPlan(plan)
+    saveDailyPlan(plan)
+    setDailyError('')
+    setDailyReview(null)
+    setDailyPreview(null)
+    setDailyPreparedKind(null)
+    setDailyDone(false)
+    setPublishPrepared(false)
+  }, [dailyRunning])
+
+  const rerollDaily = useCallback(() => {
+    if (dailyRunning) return
+    const plan = pickDailyPlan(dailyPlan.kind, new Date(), dailyPlan.angle.id)
+    setDailyPlan(plan)
+    saveDailyPlan(plan)
+    setDailyError('')
+    setDailyReview(null)
+    setDailyPreview(null)
+    setDailyPreparedKind(null)
+    setDailyDone(false)
+    setPublishPrepared(false)
+  }, [dailyRunning, dailyPlan])
+
+  const runDaily = useCallback(async () => {
+    if (dailyRunning) return
+    if (!apiKey) {
+      message.warning('请先在设置里填写网关 Token')
+      return
+    }
+    if (!publishStatus?.hasSession) {
+      message.warning('请先扫码登录头条号')
+      openView('toutiao-account')
+      return
+    }
+    const isMicro = dailyPlan.kind === 'micro'
+    if (!isMicro && !city) {
+      message.warning('请先在「本地」选择城市')
+      openView('toutiao-local')
+      return
+    }
+
+    setDailyRunning(true)
+    setDailyError('')
+    setDailyStep('')
+    setDailyReview(null)
+    setDailyPreview(null)
+    setDailyPreparedKind(null)
+    setDailyDone(false)
+    setPublishPrepared(false)
+
+    try {
+      if (isMicro) {
+        const topic = dailyPlan.insightTopic
+        if (!topic) throw new Error('微头条题目为空，请点「换一个角度」重试')
+
+        setDailyStep('正在写今天的微头条…')
+        const generated = await generateInsightPost(topic, model, apiKey)
+        if (!generated.post) throw new Error(generated.error || '生成失败，请重试')
+
+        setDailyStep('正在查重和检查法律、事实风险…')
+        const checked = await reviewMicroPost(
+          { title: topic.title, content: generated.post.content },
+          model,
+          apiKey,
+        )
+        setDailyReview(checked)
+        if (checked.verdict === '不建议发表') {
+          setDailyError('发布检查结论为「不建议发表」，这条没有填入发布页。请按检查建议换一个角度后重试。')
+          return
+        }
+
+        setDailyStep('正在填入微头条发布页…')
+        const published = await publishMicroPost(generated.post.content)
+        if (!published.readyToConfirm) {
+          throw new Error(published.message || '自动填入不完整，请到头条窗口手动粘贴')
+        }
+        setDailyPreparedKind('micro')
+        setDailyPreview({
+          kind: 'micro',
+          title: `【${topic.title}】`,
+          excerpt: generated.post.content,
+        })
+        markDailyUsed(dailyPlan)
+        message.success('今日微头条已填入发布页，请核对后点「确认发布」')
+        return
+      }
+
+      const taskId = dailyPlan.kind === 'change' ? 'change' : 'experience'
+      const task = getLocalActivityTask(taskId)
+      if (!task) throw new Error('没有找到对应的本地投稿任务')
+      const activity: LocalActivityContext = {
+        id: LOCAL_ACTIVITY.id,
+        name: LOCAL_ACTIVITY.name,
+        taskId: task.id,
+        taskTitle: task.title,
+        topic: task.topic,
+        requirement: task.requirement,
+      }
+      const dailyStyle: WritingStyle = dailyPlan.kind === 'change' ? '深度调查' : '民生叙事'
+
+      setDailyStep('正在写今天的本地稿…')
+      const result = await generateArticle(
+        dailyPlan.angle.prompt,
+        dailyStyle,
+        0,
+        '今日一键创作',
+        model,
+        apiKey,
+        city,
+        activity,
+      )
+      if (result.error) throw new Error(result.error)
+
+      setArticle(result)
+      setSelectedTopic({ title: result.title, hotValue: 0, url: '', source: '今日一键创作', localCity: city })
+      setReview(null)
+      resetCover()
+      resetImages()
+
+      setDailyStep('正在生成封面和配图…')
+      const [coverResult, imageResults] = await Promise.all([
+        generateCoverFor(result, 'auto', false),
+        generateImagesFor(result, 'auto', false),
+      ])
+
+      setDailyStep('正在做发布前检查…')
+      const checked = await reviewArticle(result, model, apiKey)
+      setReview(checked)
+      setDailyReview(checked)
+      if (checked.verdict === '不建议发表') {
+        setDailyError('发布检查结论为「不建议发表」，这篇没有填入发布页。请按检查建议换一个角度后重试。')
+        return
+      }
+
+      setDailyStep('正在填入头条发布页…')
+      const body = markdownToPlain(result.content)
+      const tags = [activity.topic, `#${city}身边事#`, `#${city}生活#`]
+      const missingTags = tags.filter(tag => !body.includes(tag))
+      const publishBody = missingTags.length ? `${body}\n\n${missingTags.join(' ')}` : body
+      const published = await publishToToutiao(
+        result.title,
+        publishBody,
+        coverResult?.path,
+        (imageResults || []).map(img => ({
+          path: img.path,
+          anchor: img.anchor,
+          anchorType: img.anchorType,
+          caption: img.caption,
+        })),
+        activity.id,
+      )
+      if (!published.ok || !published.filledTitle || !published.filledBody) {
+        throw new Error(published.message || '自动填入不完整，请到头条窗口手动检查')
+      }
+
+      setPublishPrepared(true)
+      setDailyPreparedKind('article')
+      setDailyPreview({
+        kind: dailyPlan.kind,
+        title: result.title,
+        excerpt: markdownToPlain(result.content).slice(0, 220),
+        coverUrl: coverResult?.url,
+        imagesCount: imageResults?.length || 0,
+      })
+      markDailyUsed(dailyPlan)
+      message.success('今日本地稿已填入发布页，请核对后点「确认发布」')
+    } catch (err: any) {
+      setDailyError(err?.message || '今日生成失败，请重试')
+    } finally {
+      setDailyRunning(false)
+      setDailyStep('')
+    }
+  }, [
+    dailyRunning, apiKey, publishStatus?.hasSession, dailyPlan, city, model,
+    generateCoverFor, generateImagesFor, resetCover, resetImages,
+  ])
+
+  const handleDailyConfirm = useCallback(() => {
+    if (!dailyPreparedKind || dailyConfirming) return
+    const kind = dailyPreparedKind
+    Modal.confirm({
+      title: kind === 'micro' ? '确认发布这条微头条？' : '确认发布这篇本地稿？',
+      content: kind === 'micro'
+        ? '点击确认后，程序会在头条发布窗口点击「发布」，微头条会直接提交上线。请先在头条窗口检查文字和话题标签。'
+        : '文章将直接提交发布并上线，发布后可能只能删除/撤回。请确认已在头条窗口检查标题、正文、封面、配图和活动话题。',
+      okText: '确认发布',
+      okButtonProps: { danger: true },
+      cancelText: '再检查一下',
+      onOk: async () => {
+        setDailyConfirming(true)
+        try {
+          const result = await confirmToutiaoPublish(kind === 'micro' ? 'micro' : 'article')
+          if (!result.ok) {
+            message.error(result.error || result.message || '发布未完成，请在头条窗口检查')
+            return
+          }
+          message.success(result.message || '已提交发布')
+          setDailyPreparedKind(null)
+          setDailyPreview(null)
+          setDailyReview(null)
+          setDailyDone(true)
+          setPublishPrepared(false)
+          refreshPublishStatus()
+        } catch (err: any) {
+          message.error(err?.message || '确认发布失败')
+        } finally {
+          setDailyConfirming(false)
+        }
+      },
+    })
+  }, [dailyPreparedKind, dailyConfirming, refreshPublishStatus])
+
+  const handleDailyDiscard = useCallback(async () => {
+    try {
+      await closeToutiaoPublishWindow()
+    } catch {}
+    setDailyPreparedKind(null)
+    setDailyPreview(null)
+    setDailyReview(null)
+    setPublishPrepared(false)
+    refreshPublishStatus()
+  }, [refreshPublishStatus])
+
   // 发布前检查：查重 + 法律风险 + 事实风险 + 可发表性
   const runReview = useCallback(async (art: Article) => {
     const seq = ++reviewSeq.current
@@ -826,6 +1078,7 @@ export default function App() {
           </div>
 
           <nav style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <NavItem icon={<CalendarOutlined />} label="今日" active={view === 'daily'} onClick={() => openView('daily')} />
             <NavItem icon={<FireOutlined />} label="热榜" active={view === 'hot'} onClick={() => openView('hot')} />
             <NavItem icon={<BulbOutlined />} label="灵感" active={view === 'idea'} onClick={() => openView('idea')} />
             <div style={{ height: 1, background: 'color-mix(in srgb, var(--primary) 12%, transparent)', margin: '8px 14px' }} />
@@ -913,7 +1166,29 @@ export default function App() {
         </Header>
 
       <Content style={{ display: 'flex', flex: 1, overflow: 'hidden', background: 'transparent', padding: '0 24px 20px', gap: 16 }}>
-        {view === 'toutiao-micro' ? (
+        {view === 'daily' ? (
+          <DailyWorkspace
+            plan={dailyPlan}
+            city={city}
+            connected={Boolean(publishStatus?.hasSession)}
+            running={dailyRunning}
+            step={dailyStep}
+            error={dailyError}
+            preview={dailyPreview}
+            review={dailyReview}
+            prepared={Boolean(dailyPreparedKind)}
+            preparedKind={dailyPreparedKind}
+            confirming={dailyConfirming}
+            done={dailyDone}
+            onKindChange={changeDailyKind}
+            onReroll={rerollDaily}
+            onRun={runDaily}
+            onConfirm={handleDailyConfirm}
+            onDiscard={handleDailyDiscard}
+            onOpenAccount={() => openView('toutiao-account')}
+            onOpenLocal={() => openView('toutiao-local')}
+          />
+        ) : view === 'toutiao-micro' ? (
           <MicroPostWorkspace
             apiKey={apiKey}
             model={model}

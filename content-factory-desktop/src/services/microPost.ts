@@ -158,6 +158,16 @@ function seededRandom(seed: number): () => number {
   }
 }
 
+/** 随机换一个生活感悟题目，跳过当前题目 */
+export function pickRandomInsight(excludeTitle?: string): InsightTopic {
+  const pool = INSIGHT_BANK.filter(t => t.title !== excludeTitle)
+  const picked = pool[Math.floor(Math.random() * pool.length)] || SEED_TOPIC
+  return {
+    ...picked,
+    id: `insight-random-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  }
+}
+
 /** 按日期抽当天的生活感悟题目；首日为指定题目 */
 export function pickDailyInsight(date = new Date()): InsightTopic {
   const key = dateKey(date)
