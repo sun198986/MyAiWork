@@ -127,7 +127,7 @@ export function ToutiaoAccountPanel({
           </div>
         ) : (
           <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 10 }}>
-            还没有文章。先从「全网热榜」「头条热榜」或「本地投稿」选一个话题生成。
+            还没有文章。先从左侧「热榜」或「头条」模块里的头条热榜 / 本地投稿选一个话题生成。
           </div>
         )}
         <Space direction="vertical" size={6} style={{ width: '100%' }}>

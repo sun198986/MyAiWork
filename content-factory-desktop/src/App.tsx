@@ -60,6 +60,13 @@ const PLATFORM_ICON: Record<Platform, string> = {
 
 type AppView = 'daily' | 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-micro' | 'toutiao-local' | 'toutiao-account'
 
+const TOUTIAO_TABS: Array<{ view: AppView; label: string; icon: ReactNode }> = [
+  { view: 'toutiao-hot', label: '头条热榜', icon: <FireOutlined /> },
+  { view: 'toutiao-micro', label: '微头条', icon: <MessageOutlined /> },
+  { view: 'toutiao-local', label: '本地投稿', icon: <EnvironmentOutlined /> },
+  { view: 'toutiao-account', label: '账号与发布', icon: <UserOutlined /> },
+]
+
 const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
   daily: { title: '今日一键创作', subtitle: '每天一个角度，生成、检查后填入发布页' },
   hot: { title: '全网热榜', subtitle: '多平台热点，选中即可写稿' },
@@ -114,6 +121,11 @@ export default function App() {
   const [view, setView] = useState<AppView>('daily')
   const viewRef = useRef<AppView>('daily')
   useEffect(() => { viewRef.current = view }, [view])
+  // 头条模块记住上一次打开的子页面
+  const lastToutiaoView = useRef<AppView>('toutiao-hot')
+  useEffect(() => {
+    if (view.startsWith('toutiao-')) lastToutiaoView.current = view
+  }, [view])
 
   // ── 热点数据 ──
   const [topics, setTopics] = useState<HotTopic[]>([])
@@ -269,6 +281,7 @@ export default function App() {
   // 头条菜单固定看头条，多平台热榜跟随顶部平台切换
   const activePlatform: Platform = view === 'toutiao-hot' ? '头条' : platform
   const isHotView = view === 'hot' || view === 'toutiao-hot'
+  const isToutiaoView = view.startsWith('toutiao-')
 
   // 根据分类筛选话题
   const filteredTopics = useMemo(() => {
@@ -1085,10 +1098,12 @@ export default function App() {
             <NavItem icon={<FireOutlined />} label="热榜" active={view === 'hot'} onClick={() => openView('hot')} />
             <NavItem icon={<BulbOutlined />} label="灵感" active={view === 'idea'} onClick={() => openView('idea')} />
             <div style={{ height: 1, background: 'color-mix(in srgb, var(--primary) 12%, transparent)', margin: '8px 14px' }} />
-            <NavItem icon={<RocketOutlined />} label="头条" active={view === 'toutiao-hot'} onClick={() => openView('toutiao-hot')} />
-            <NavItem icon={<MessageOutlined />} label="微头条" active={view === 'toutiao-micro'} onClick={() => openView('toutiao-micro')} />
-            <NavItem icon={<EnvironmentOutlined />} label="本地" active={view === 'toutiao-local'} onClick={() => openView('toutiao-local')} />
-            <NavItem icon={<UserOutlined />} label="账号" active={view === 'toutiao-account'} onClick={() => openView('toutiao-account')} />
+            <NavItem
+              icon={<RocketOutlined />}
+              label="头条"
+              active={isToutiaoView}
+              onClick={() => openView(lastToutiaoView.current)}
+            />
           </nav>
 
           <div style={{ flex: 1 }} />
@@ -1112,7 +1127,7 @@ export default function App() {
           gap: 16, flexShrink: 0,
         }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="app-page-title">{VIEW_META[view].title}</div>
+            <div className="app-page-title">{isToutiaoView ? '头条运营' : VIEW_META[view].title}</div>
             <div className="app-page-subtitle">
               <span style={{
                 width: 7, height: 7, borderRadius: '50%', display: 'inline-block',
@@ -1122,6 +1137,32 @@ export default function App() {
               <span style={{ color: 'var(--text-tertiary)' }}>·</span>
               <span>{VIEW_META[view].subtitle}</span>
             </div>
+
+            {isToutiaoView && (
+              <div style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
+                {TOUTIAO_TABS.map(tab => {
+                  const active = view === tab.view
+                  return (
+                    <button
+                      key={tab.view}
+                      type="button"
+                      onClick={() => openView(tab.view)}
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                        padding: '7px 14px', borderRadius: 999, cursor: 'pointer',
+                        border: `1px solid ${active ? 'var(--primary)' : 'var(--border)'}`,
+                        background: active ? 'var(--primary-soft)' : 'var(--surface)',
+                        color: active ? 'var(--primary)' : 'var(--text-secondary)',
+                        fontSize: 12.5, fontWeight: active ? 700 : 600,
+                        transition: 'all .18s',
+                      }}
+                    >
+                      {tab.icon}{tab.label}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </div>
 
           <Space size={8}>
@@ -1475,7 +1516,7 @@ export default function App() {
           marginBottom: 20, background: '#f6ffed', border: '1px solid #b7eb8f',
           borderRadius: 6, padding: '8px 10px', fontSize: 11, color: '#52c41a', lineHeight: 1.7,
         }}>
-          ⏰ 定时写稿已移到左侧「头条运营 → 账号与发布」，在那里可以设置每天自动写娱乐热稿。
+          ⏰ 定时写稿已移到左侧「头条 → 账号与发布」，在那里可以设置每天自动写娱乐热稿。
         </div>
 
         <Divider />

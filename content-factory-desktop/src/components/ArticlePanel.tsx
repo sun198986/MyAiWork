@@ -169,8 +169,8 @@ export function ArticlePanel({
           <div>
             <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>欢迎使用 AI 内容工厂</div>
             <div style={{ color: 'var(--text-tertiary)', fontSize: 13, lineHeight: 1.8 }}>
-              1. 左侧菜单选择「全网热榜」「头条热榜」或「本地投稿」<br />
-              2. 用「选题灵感」找角度，选中一个话题<br />
+              1. 左侧「热榜」看全网热点，或进「头条」模块用头条热榜 / 本地投稿<br />
+              2. 用「灵感」找角度，选中一个话题<br />
               3. 生成文章后，完成封面、配图和头条发布
             </div>
           </div>
