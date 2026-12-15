@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { shanghaiSceneSvg } = require('./articleIllustrator');
 
 const DATA_DIR = path.join(process.env.APPDATA || os.homedir(), 'ai-content-factory');
 const COVERS_DIR = path.join(DATA_DIR, 'covers');
@@ -167,6 +168,12 @@ function skylineSvg() {
   </svg>`;
 }
 
+function pickCoverScene(title) {
+  if (/苏州河|外白渡|桥|河岸|步道|贯通/.test(title)) return 0;
+  if (/四行|仓库|普陀|长宁/.test(title)) return 1;
+  return 2;
+}
+
 function templateDeco(template, city) {
   if (template === 'tech') {
     return `<div class="glow glow1"></div><div class="glow glow2"></div>
@@ -229,7 +236,16 @@ function buildHtml({ title, kicker, tag, template, city, style }) {
   const displayTitle = shortTitle(title);
   const { lines, size } = layoutHeadline(displayTitle);
   const titleHtml = lines.map(line => `<span class="line">${escapeHtml(line)}</span>`).join('');
-  const brand = city ? '城市观察' : BRAND[template];
+  const sceneVariant = city === '上海' ? pickCoverScene(displayTitle) : -1;
+  const sceneSvg = sceneVariant >= 0
+    ? shanghaiSceneSvg(sceneVariant).replace(
+      'preserveAspectRatio="xMidYMid slice"',
+      `preserveAspectRatio="${sceneVariant === 0 ? 'xMidYMid' : 'xMaxYMid'} slice"`,
+    )
+    : '';
+  const isScene = Boolean(sceneSvg);
+  const displayKicker = isScene ? '上海 · 城市观察 · 原创插画' : kicker;
+  const brand = isScene ? '上海地标 · 原创插画' : (city ? '城市观察' : BRAND[template]);
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><style>
   *{box-sizing:border-box;margin:0;padding:0}
@@ -267,6 +283,14 @@ function buildHtml({ title, kicker, tag, template, city, style }) {
   .sun{position:absolute;width:520px;height:520px;border-radius:50%;right:40px;top:-160px;background:radial-gradient(circle,#ffd48a 0%,#ff8a3d 44%,rgba(255,107,53,0) 70%);filter:blur(2px);opacity:.92}
   .skyline{position:absolute;left:0;right:0;bottom:0;width:100%;height:280px;opacity:.9}
   .city-mark{position:absolute;right:32px;bottom:120px;writing-mode:vertical-rl;font-size:56px;line-height:1;letter-spacing:14px;font-weight:900;color:rgba(255,255,255,.12)}
+  .city-scene{position:absolute;inset:0;width:100%;height:100%}
+  .scene-scrim{position:absolute;inset:0;z-index:2;background:linear-gradient(180deg,rgba(4,9,16,.94) 0%,rgba(4,9,16,.78) 34%,rgba(4,9,16,.34) 58%,rgba(4,9,16,0) 80%),linear-gradient(90deg,rgba(4,9,16,.72) 0%,rgba(4,9,16,.22) 58%,rgba(4,9,16,0) 78%)}
+  .cover-scene-mode .headline-wrap{justify-content:flex-start;padding-top:52px}
+  .cover-scene-mode h1{text-shadow:0 10px 52px rgba(0,0,0,.68)}
+  .scene-badge{position:absolute;right:72px;top:58px;z-index:4;font-size:16px;font-weight:700;letter-spacing:2px;
+    color:rgba(255,255,255,.84);background:rgba(6,14,24,.55);border:1px solid rgba(255,255,255,.2);
+    border-radius:999px;padding:8px 16px;backdrop-filter:blur(4px)}
+  .scene-note{position:absolute;right:72px;bottom:100px;z-index:4;font-size:13px;letter-spacing:1px;color:rgba(255,255,255,.52)}
   .tpl-ent .bg{background:radial-gradient(circle at 70% 22%,#4a104a 0%,#1a0620 46%,#09030f 100%)}
   .tpl-ent .kicker{color:#ff9ecb}.tpl-ent .kicker .bar,.tpl-ent .rule{background:#ff5fa2}
   .tpl-ent .tag{background:rgba(255,95,162,.14);border-color:rgba(255,95,162,.42);color:#ffc2de}
@@ -276,11 +300,13 @@ function buildHtml({ title, kicker, tag, template, city, style }) {
   .ent-stars{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.55) 1px,transparent 1px);background-size:96px 96px;opacity:.13}
   .star-mark{position:absolute;right:92px;top:180px;font-size:260px;line-height:1;color:rgba(255,255,255,.07)}
 </style></head>
-<body><div class="cover tpl-${template}">
-  <div class="bg"></div><div class="deco">${templateDeco(template, city)}</div>
+<body><div class="cover tpl-${template}${isScene ? ' cover-scene-mode' : ''}">
+  <div class="bg"></div><div class="deco">${sceneSvg || templateDeco(template, city)}</div>
+  ${isScene ? '<div class="scene-scrim"></div><div class="scene-badge">上海地标 · 原创插画</div>' : ''}
   <div class="content">
-    <div class="kicker"><span class="bar"></span>${escapeHtml(kicker)}</div>
+    <div class="kicker"><span class="bar"></span>${escapeHtml(displayKicker)}</div>
     <div class="headline-wrap"><h1>${titleHtml}</h1><div class="rule"></div></div>
+    ${isScene ? '<div class="scene-note">原创矢量插画 · 非实景照片</div>' : ''}
     <div class="bottom"><div class="tag">${escapeHtml(tag)}</div><div class="brand">${brand}</div></div>
   </div>
 </div></body></html>`;

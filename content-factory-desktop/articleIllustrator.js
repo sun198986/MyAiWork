@@ -652,4 +652,5 @@ module.exports = {
   generateArticleImages,
   isArticleImagePath,
   extractCandidates,
+  shanghaiSceneSvg,
 };
