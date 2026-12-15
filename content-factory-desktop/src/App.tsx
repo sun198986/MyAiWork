@@ -701,6 +701,9 @@ export default function App() {
   }, [publishPrepared, confirmingPublish, refreshPublishStatus])
 
   // ── 今日一键创作 ──
+  // 首次打开也把当天角度存下来，刷新窗口不会换成另一个角度
+  useEffect(() => { saveDailyPlan(dailyPlan) }, [dailyPlan])
+
   const changeDailyKind = useCallback((kind: DailyKind) => {
     if (dailyRunning) return
     const plan = pickDailyPlan(kind)
