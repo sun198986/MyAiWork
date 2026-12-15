@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import {
   Layout, Input, Select, Button, Divider, Space, message, Segmented,
-  Drawer, Tooltip, Badge, Modal,
+  Drawer, Tooltip, Badge, Modal, Switch,
 } from 'antd'
 import {
   FireOutlined, EditOutlined, SettingOutlined,
@@ -306,6 +306,14 @@ export default function App() {
   )
   const lastAutoDate = useRef<string>('')
 
+  // ── 自动发布（默认关闭，只用于今日一键创作）──
+  const [autoPublish, setAutoPublish] = useState(() => localStorage.getItem('cf_auto_publish') === '1')
+  const handleAutoPublishChange = useCallback((value: boolean) => {
+    setAutoPublish(value)
+    localStorage.setItem('cf_auto_publish', value ? '1' : '0')
+    if (value) message.warning('已开启自动发布：今日一键创作会直接提交，发布后只能删除/撤回')
+  }, [])
+
   // 定时设置即时保存
   const handleScheduleEnabledChange = useCallback((value: boolean) => {
     setScheduleEnabled(value)
@@ -396,8 +404,9 @@ export default function App() {
     localStorage.setItem('cf_model', model)
     localStorage.setItem('cf_style', style)
     localStorage.setItem('cf_platform', platform)
+    localStorage.setItem('cf_auto_publish', autoPublish ? '1' : '0')
     message.success('设置已保存')
-  }, [apiKey, model, style, platform])
+  }, [apiKey, model, style, platform, autoPublish])
 
   // 手动刷新
   const refreshTopics = useCallback(() => loadTopics(activePlatform), [loadTopics, activePlatform])
@@ -770,6 +779,34 @@ export default function App() {
     setDailyDone(false)
     setPublishPrepared(false)
 
+    const finishWithAutoPublish = async (kind: 'article' | 'micro') => {
+      if (!autoPublish) return false
+      setDailyStep('正在自动发布到头条…')
+      setDailyConfirming(true)
+      try {
+        // 给发布页一点稳定时间，再代点发布
+        await new Promise(resolve => setTimeout(resolve, 1500))
+        const result = await confirmToutiaoPublish(kind)
+        if (!result.ok) {
+          setDailyError(result.error || result.message || '自动发布未完成，请在头条窗口检查后手动点「确认发布」')
+          return false
+        }
+        message.success(result.message || '已自动发布到头条')
+        setDailyPreparedKind(null)
+        setDailyPreview(null)
+        setDailyReview(null)
+        setDailyDone(true)
+        setPublishPrepared(false)
+        refreshPublishStatus()
+        return true
+      } catch (err: any) {
+        setDailyError(err?.message || '自动发布失败，请在头条窗口检查后手动点「确认发布」')
+        return false
+      } finally {
+        setDailyConfirming(false)
+      }
+    }
+
     try {
       if (isMicro) {
         const topic = dailyPlan.insightTopic
@@ -803,7 +840,11 @@ export default function App() {
           excerpt: generated.post.content,
         })
         markDailyUsed(dailyPlan)
-        message.success('今日微头条已填入发布页，请核对后点「确认发布」')
+        if (autoPublish) {
+          await finishWithAutoPublish('micro')
+        } else {
+          message.success('今日微头条已填入发布页，请核对后点「确认发布」')
+        }
         return
       }
 
@@ -885,7 +926,11 @@ export default function App() {
         imagesCount: imageResults?.length || 0,
       })
       markDailyUsed(dailyPlan)
-      message.success('今日本地稿已填入发布页，请核对后点「确认发布」')
+      if (autoPublish) {
+        await finishWithAutoPublish('article')
+      } else {
+        message.success('今日本地稿已填入发布页，请核对后点「确认发布」')
+      }
     } catch (err: any) {
       setDailyError(err?.message || '今日生成失败，请重试')
     } finally {
@@ -893,8 +938,8 @@ export default function App() {
       setDailyStep('')
     }
   }, [
-    dailyRunning, apiKey, publishStatus?.hasSession, dailyPlan, city, model,
-    generateCoverFor, generateImagesFor, resetCover, resetImages,
+    dailyRunning, apiKey, publishStatus?.hasSession, dailyPlan, city, model, autoPublish,
+    generateCoverFor, generateImagesFor, resetCover, resetImages, refreshPublishStatus,
   ])
 
   const handleDailyConfirm = useCallback(() => {
@@ -1224,6 +1269,7 @@ export default function App() {
             preparedKind={dailyPreparedKind}
             confirming={dailyConfirming}
             done={dailyDone}
+            autoPublish={autoPublish}
             onKindChange={changeDailyKind}
             onReroll={rerollDaily}
             onRun={runDaily}
@@ -1503,6 +1549,25 @@ export default function App() {
               { value: '轻松科普', label: '😄 轻松科普' },
             ]}
           />
+        </div>
+
+        <div style={{
+          marginBottom: 20, borderRadius: 10, padding: '12px 14px',
+          border: `1px solid ${autoPublish ? '#ffbb96' : 'var(--border)'}`,
+          background: autoPublish ? '#fff2e8' : 'var(--surface)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>自动发布</div>
+            <Switch checked={autoPublish} onChange={handleAutoPublishChange} />
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 6, lineHeight: 1.7 }}>
+            仅对「今日一键创作」生效。开启后，生成和检查通过会直接填入发布页并点击头条发布，不再弹应用内确认。发布后只能删除/撤回；遇到验证码或页面异常会停下提醒你。
+          </div>
+          {autoPublish && (
+            <div style={{ fontSize: 11, color: '#d4380d', fontWeight: 700, marginTop: 6 }}>
+              当前已开启：每次点「一键生成并自动发布」都会直接提交。
+            </div>
+          )}
         </div>
 
         <Button type="primary" block onClick={() => { saveSettings(); setSettingsOpen(false) }} size="small">

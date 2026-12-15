@@ -30,6 +30,7 @@ interface Props {
   preparedKind: 'article' | 'micro' | null
   confirming: boolean
   done: boolean
+  autoPublish: boolean
   onKindChange: (kind: DailyKind) => void
   onReroll: () => void
   onRun: () => void
@@ -52,7 +53,7 @@ const VERDICT_COLOR: Record<string, string> = {
 
 export function DailyWorkspace({
   plan, city, connected, running, step, error, preview, review,
-  prepared, preparedKind, confirming, done,
+  prepared, preparedKind, confirming, done, autoPublish,
   onKindChange, onReroll, onRun, onConfirm, onDiscard, onOpenAccount, onOpenLocal,
 }: Props) {
   const isArticle = plan.kind !== 'micro'
@@ -70,8 +71,21 @@ export function DailyWorkspace({
               每天自动轮换：记录当地变化 / 分享本地生活经验 / 微头条。选一个角度，生成、检查后直接填入发布页。
             </div>
           </div>
-          <Tag color="blue" style={{ marginInlineEnd: 0 }}>{plan.dateKey}</Tag>
+          <Space size={6} wrap>
+            <Tag color="blue" style={{ marginInlineEnd: 0 }}>{plan.dateKey}</Tag>
+            {autoPublish && <Tag color="orange" style={{ marginInlineEnd: 0 }}>自动发布已开启</Tag>}
+          </Space>
         </div>
+
+        {autoPublish && (
+          <Alert
+            style={{ marginTop: 12 }}
+            type="warning"
+            showIcon
+            message="自动发布已开启"
+            description="生成并检查通过后会直接填入发布页并点击头条发布，不再弹应用内确认。发布后只能删除或撤回；遇到验证码或页面异常会停下提醒你。"
+          />
+        )}
 
         {/* 三类内容切换 */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, marginTop: 18 }}>
@@ -136,7 +150,7 @@ export function DailyWorkspace({
               disabled={!canRun && !running}
               onClick={onRun}
             >
-              一键生成并填入发布页
+              {autoPublish ? '一键生成并自动发布' : '一键生成并填入发布页'}
             </Button>
             <Button
               icon={<ReloadOutlined />}
@@ -153,7 +167,9 @@ export function DailyWorkspace({
           </div>
 
           <div style={{ fontSize: 10, color: 'var(--text-tertiary)', marginTop: 8 }}>
-            生成 → 查重 / 法律 / 事实检查 → 填入发布页；最后一步始终由你手动确认。
+            {autoPublish
+              ? '生成 → 查重 / 法律 / 事实检查 → 填入发布页 → 自动点击发布；发布后只能删除/撤回。'
+              : '生成 → 查重 / 法律 / 事实检查 → 填入发布页；最后一步始终由你手动确认。'}
           </div>
         </div>
 
@@ -194,7 +210,7 @@ export function DailyWorkspace({
             type="error"
             showIcon
             message={error}
-            action={<Button size="small" onClick={onRun} loading={running}>重试</Button>}
+            action={prepared ? undefined : <Button size="small" onClick={onRun} loading={running}>重试</Button>}
           />
         )}
 
@@ -272,7 +288,9 @@ export function DailyWorkspace({
               {preparedKind === 'micro' ? '微头条已填入发布页' : '文章已填入发布页'}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.8 }}>
-              请切到头条窗口核对标题、正文、封面、配图和话题标签。确认无误后点下面的「确认发布」，再完成一次确认，程序才会点击头条的发布按钮。
+              {autoPublish
+                ? '自动发布没有完成，内容仍保留在发布页。请切到头条窗口核对后，手动点下面的「确认发布」。'
+                : '请切到头条窗口核对标题、正文、封面、配图和话题标签。确认无误后点下面的「确认发布」，再完成一次确认，程序才会点击头条的发布按钮。'}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
               <Button
@@ -302,7 +320,7 @@ export function DailyWorkspace({
         )}
 
         <div style={{ marginTop: 16, fontSize: 11, color: 'var(--text-tertiary)', lineHeight: 1.9 }}>
-          选题会按日期自动轮换，已经生成过的角度会记下来，下次尽量不重复。所有内容都要先过查重、法律和事实检查；结论为「不建议发表」时不会填入发布页。微头条没有预览步骤，确认发布就是直接提交上线。
+          选题会按日期自动轮换，已经生成过的角度会记下来，下次尽量不重复。所有内容都要先过查重、法律和事实检查；结论为「不建议发表」时不会填入发布页。微头条没有预览步骤，发布就是直接提交上线。{autoPublish ? '自动发布只对今日一键创作生效，可随时在设置里关闭。' : ''}
         </div>
       </div>
     </div>
