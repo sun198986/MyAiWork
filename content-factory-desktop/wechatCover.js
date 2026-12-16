@@ -25,7 +25,8 @@ const SQUARE_SIZE = 200;
 const SQUARE_SCALE = 3;
 
 function escapeHtml(value) {
-  return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
+  // 清掉解码失败留下的 U+FFFD，避免封面标题出现黑色问号菱形
+  return String(value == null ? '' : value).replace(/\uFFFD/g, '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[ch]));
 }

@@ -75,9 +75,11 @@ function proxyRequest(host, path, headers, res) {
     },
   };
   const proxy = https.request(opts, (pres) => {
-    let body = '';
-    pres.on('data', (chunk) => body += chunk);
+    // 必须按 Buffer 拼接后一次性解码，逐 chunk 转字符串会把跨包的中文字符截成 U+FFFD
+    const chunks = [];
+    pres.on('data', (chunk) => chunks.push(chunk));
     pres.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
       res.writeHead(pres.statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
       res.end(body);
     });
@@ -100,9 +102,9 @@ let ttwidCache = { value: '', expiresAt: 0 };
 function httpsJson(opts, body) {
   return new Promise((resolve, reject) => {
     const req = https.request(opts, (res) => {
-      let out = '';
-      res.on('data', (chunk) => out += chunk);
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: out }));
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
     });
     req.on('error', reject);
     req.setTimeout(15000, () => req.destroy(new Error('timeout')));
@@ -228,10 +230,12 @@ async function fetchLocalFeed(city) {
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let body = '';
-    req.on('data', (chunk) => { body += chunk; });
+    // 按 Buffer 拼接后统一解码，避免中文正好跨 TCP 包时出现 U+FFFD
+    const chunks = [];
+    req.on('data', (chunk) => { chunks.push(chunk); });
     req.on('end', () => {
       try {
+        const body = Buffer.concat(chunks).toString('utf8');
         resolve(body ? JSON.parse(body) : {});
       } catch {
         reject(new Error('请求数据格式错误'));
@@ -690,9 +694,10 @@ function startServer() {
     // ── API 代理：本地 magpie 网关（百炼 Token Plan）──
     if (reqUrl.startsWith('/api/llm')) {
       const target = reqUrl.replace('/api/llm', '');
-      let body = '';
-      req.on('data', (chunk) => body += chunk);
+      const reqChunks = [];
+      req.on('data', (chunk) => reqChunks.push(chunk));
       req.on('end', () => {
+        const body = Buffer.concat(reqChunks);
         const proxy = http.request({
           hostname: '127.0.0.1',
           port: 3425,
@@ -701,13 +706,19 @@ function startServer() {
           headers: {
             'Content-Type': 'application/json',
             'Authorization': req.headers['authorization'] || 'Bearer magpie',
-            'Content-Length': Buffer.byteLength(body),
+            'Content-Length': body.length,
           },
         }, (pres) => {
-          let out = '';
-          pres.on('data', (chunk) => out += chunk);
+          // 按 Buffer 拼接后统一解码，避免中文正好跨 TCP 包时出现 U+FFFD
+          const outChunks = [];
+          pres.on('data', (chunk) => outChunks.push(chunk));
           pres.on('end', () => {
-            res.writeHead(pres.statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+            const out = Buffer.concat(outChunks);
+            res.writeHead(pres.statusCode, {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Content-Length': out.length,
+              'Access-Control-Allow-Origin': '*',
+            });
             res.end(out);
           });
         });

@@ -59,7 +59,8 @@ const PALETTE = {
 };
 
 function escapeHtml(value) {
-  return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({
+  // U+FFFD 是解码失败留下的替换字符，图片里会显示成黑色问号菱形；旧草稿里可能残留，渲染前清掉
+  return String(value == null ? '' : value).replace(/\uFFFD/g, '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
 }

@@ -450,7 +450,10 @@ content-factory-desktop/
    - `~/.cache/magpie/bun/install-cache/.../doubao.mjs`（同版本缓存，已同步）
    每处均留有 `doubao.mjs.bak` 备份。修改后需结束 `magpie-bun.exe`（magpie 会按需重启插件宿主，不要结束 `magpie.exe` 网关），首次调用可能提示「豆包没有登录」，等桌面端恢复会话后重试即可。插件升级/重装后若 502 复发，先检查 `LEVELS` 是否又被覆盖。
 
-27. **公众号模块只做到「生成 + 排版 + 导出」，不自动发布**
+27. **服务端 HTTP body 必须按 Buffer 拼接后统一解码**
+    `start.js` 里所有请求/响应体（`readJsonBody`、`/api/llm` 代理、热榜代理、`httpsJson`）都先把 chunk 收进数组，再用 `Buffer.concat(chunks).toString('utf8')` 一次性解码。不要写回 `body += chunk`：Buffer 与字符串相加会逐 chunk 调用 `toString()`，中文/emoji 正好被 TCP 分包切开时会产生 U+FFFD，文章里显示为黑色问号菱形，并会被写进配图。2026-12-16 已修复，并在 `articleIllustrator.js` / `coverDesigner.js` / `wechatCover.js` 的 `escapeHtml` 里额外清掉残留的 U+FFFD，旧草稿重新生成配图时也不会再显示。若再次看到黑色问号，先检查是否有人新写了逐 chunk 拼接的代码。
+
+28. **公众号模块只做到「生成 + 排版 + 导出」，不自动发布**
    个人订阅号不能微信认证，官方「草稿箱/发布」接口只对认证的订阅号和服务号开放，所以本模块没有自动群发能力。`WechatPanel` 只调用本地 LLM 和 `/api/wechat-cover/*`，不会登录公众号后台、不会点群发；「复制排版」依赖浏览器 Clipboard API，Edge 拒绝剪贴板权限时改用「下载 HTML」。
    公众号封面尺寸按微信后台建议：首图 900×383，分享小图 200×200；实际输出 2 倍/3 倍图，上传后由微信压缩。AI 底图复用 `aiImageBackground.js` 缓存，新增 `couple`/`home` 场景；如果封面主体和文章不搭，先在 `wechatCover.js` 的 `pickWechatScene()` 调整关键词，或临时设 `CF_AI_COVER=0` 用本地渐变。
    账号定位和本机草稿只存在浏览器 localStorage（`cf_wechat_profile`、`cf_wechat_drafts`），换电脑不会同步；不要把公众号密码、Cookie、AppSecret 写进仓库。
