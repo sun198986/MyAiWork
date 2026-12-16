@@ -56,40 +56,40 @@ export function HotTopicPanel({ topics, loading, selectedTopic, onSelect, onRefr
           <div
             onClick={() => onSelect(topic)}
             style={{
-              padding: '13px 16px',
+              padding: '9px 12px',
               cursor: 'pointer',
-              borderBottom: '1px solid var(--border)',
-              background: isSelected ? 'var(--primary-soft)' : isTop3 ? '#fffaf5' : 'transparent',
+              borderBottom: '1px solid var(--line)',
+              background: isSelected ? 'var(--primary-soft)' : isTop3 ? 'var(--primary-softer)' : 'transparent',
               transition: 'all 0.15s',
               borderLeft: isSelected ? '3px solid var(--primary)' : '3px solid transparent',
             }}
             onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = 'var(--surface-soft)' }}
-            onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = isTop3 ? '#fffaf5' : 'transparent' }}
+            onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = isTop3 ? 'var(--primary-softer)' : 'transparent' }}
           >
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
               <span style={{
-                fontWeight: 900, fontSize: 14, minWidth: 22, textAlign: 'center',
-                color: isTop3 ? 'var(--primary)' : '#bbb',
+                fontWeight: 700, fontSize: 12, minWidth: 18, textAlign: 'center', lineHeight: '19px',
+                color: isTop3 ? 'var(--primary)' : '#b9c2d2',
               }}>
                 {i + 1}
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{
-                  fontSize: 14, lineHeight: 1.5,
+                  fontSize: 12.5, lineHeight: 1.5,
                   fontWeight: isTop3 ? 600 : 400,
                   color: isTop3 ? '#333' : '#555',
                 }}>
-                  {isTop3 && <FireOutlined style={{ color: '#ff4757', marginRight: 4, fontSize: 12 }} />}
+                  {isTop3 && <FireOutlined style={{ color: '#ff4757', marginRight: 4, fontSize: 11 }} />}
                   {topic.title}
                 </Text>
-                <div style={{ marginTop: 4, display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <Tag color={tagColor(topic)} style={{ fontSize: 11, lineHeight: '18px', margin: 0 }}>
+                <div style={{ marginTop: 3, display: 'flex', gap: 5, alignItems: 'center' }}>
+                  <Tag color={tagColor(topic)} style={{ fontSize: 10.5, lineHeight: '17px', margin: 0 }}>
                     {tagText(topic)}
                   </Tag>
                   {topic.hotValue > 0 && (
-                    <span style={{ fontSize: 11, color: '#999' }}>🔥 {fmtHot(topic.hotValue)}</span>
+                    <span style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>🔥 {fmtHot(topic.hotValue)}</span>
                   )}
-                  {isSelected && <ArrowRightOutlined style={{ color: 'var(--primary)', fontSize: 11 }} />}
+                  {isSelected && <ArrowRightOutlined style={{ color: 'var(--primary)', fontSize: 10 }} />}
                 </div>
               </div>
             </div>

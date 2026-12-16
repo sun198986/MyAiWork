@@ -372,7 +372,7 @@ export function MicroPostWorkspace({ apiKey, model, connected, onOpenAccount }: 
   }, [prepared, review])
 
   return (
-    <div className="app-card" style={{ flex: 1, overflow: 'auto', padding: '20px 22px' }}>
+    <div className="app-card" style={{ flex: 1, overflow: 'auto', padding: '16px 18px' }}>
       <div style={{ maxWidth: 1120, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ minWidth: 240 }}>

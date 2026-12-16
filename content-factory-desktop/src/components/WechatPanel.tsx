@@ -93,9 +93,9 @@ function IssueList({ title, issues }: { title: string; issues: ReviewIssue[] }) 
 
 function ReviewBlock({ review }: { review: ArticleReview }) {
   return (
-    <div className="app-card" style={{ padding: '16px 18px', marginBottom: 18 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
-        <span style={{ fontWeight: 800, fontSize: 14 }}>
+    <div className="app-card" style={{ padding: '14px 16px', marginBottom: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 9 }}>
+        <span style={{ fontWeight: 700, fontSize: 13 }}>
           <SafetyCertificateOutlined /> 发布前检查
         </span>
         <Space size={6}>
@@ -118,7 +118,7 @@ function ReviewBlock({ review }: { review: ArticleReview }) {
           </span>
         ))}
       </div>
-      <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.8, marginBottom: 6 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.8, marginBottom: 6 }}>
         {review.summary}
       </div>
       {review.plagiarism.suspects.length > 0 && (
@@ -462,22 +462,22 @@ ${body}
   }, [drafts])
 
   return (
-    <div style={{ display: 'flex', gap: 16, flex: 1, minHeight: 0, width: '100%' }}>
+    <div style={{ display: 'flex', gap: 12, flex: 1, minHeight: 0, width: '100%' }}>
       {/* 左：账号、选题、草稿 */}
       <div className="app-card" style={{
-        width: 362, flexShrink: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+        width: 340, flexShrink: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
       }}>
-        <div style={{ padding: '16px 16px 12px', borderBottom: '1px solid var(--border)' }}>
+        <div style={{ padding: '14px 14px 10px', borderBottom: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 15, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <WechatOutlined style={{ color: '#07c160' }} />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {profile.name || '公众号'}
                 </span>
               </div>
               <div style={{
-                fontSize: 11.5, color: 'var(--text-tertiary)', lineHeight: 1.6, marginTop: 4,
+                fontSize: 11, color: 'var(--text-tertiary)', lineHeight: 1.6, marginTop: 3,
                 display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
               }}>
                 {profile.positioning}
@@ -489,7 +489,7 @@ ${body}
           </div>
 
           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 9 }}>
-            <Tag color="purple" style={{ marginInlineEnd: 0 }}>{profile.wordCount} 字</Tag>
+            <Tag color="blue" style={{ marginInlineEnd: 0 }}>{profile.wordCount} 字</Tag>
             <Tag style={{ marginInlineEnd: 0 }}>{profile.audience.slice(0, 16)}{profile.audience.length > 16 ? '…' : ''}</Tag>
           </div>
 
@@ -519,8 +519,8 @@ ${body}
           </Space>
         </div>
 
-        <div style={{ flex: 1, overflow: 'auto', padding: '12px 12px 8px' }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', margin: '0 2px 8px' }}>
+        <div style={{ flex: 1, overflow: 'auto', padding: '10px 10px 8px' }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', margin: '0 2px 7px' }}>
             选题池
           </div>
 
@@ -535,7 +535,7 @@ ${body}
               style={{ margin: '30px 0' }}
             />
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {topics.map(topic => {
                 const active = selectedTopic?.id === topic.id
                 return (
@@ -546,7 +546,7 @@ ${body}
                     onClick={() => setSelectedTopic(topic)}
                   >
                     <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 5 }}>
-                      <Tag color="purple" style={{ marginInlineEnd: 0, fontSize: 10 }}>{topic.column}</Tag>
+                      <Tag color="blue" style={{ marginInlineEnd: 0, fontSize: 10 }}>{topic.column}</Tag>
                       <Tag style={{ marginInlineEnd: 0, fontSize: 10 }}>{topic.format}</Tag>
                     </div>
                     <div style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.55, color: 'var(--text)' }}>
@@ -626,9 +626,9 @@ ${body}
 
       {/* 右：写稿、封面、预览、导出 */}
       <div className="app-card" style={{ flex: 1, minWidth: 0, overflow: 'auto' }}>
-        <div className="article-shell" style={{ paddingTop: 24 }}>
+        <div className="article-shell" style={{ paddingTop: 16 }}>
           {!article && !generating && (
-            <div style={{ minHeight: 520, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ minHeight: 'calc(100vh - 260px)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <div style={{ maxWidth: 480, textAlign: 'center' }}>
                 <div style={{
                   width: 64, height: 64, borderRadius: 20, margin: '0 auto 18px',
@@ -664,7 +664,7 @@ ${body}
           )}
 
           {generating && (
-            <div style={{ minHeight: 520, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+            <div style={{ minHeight: 'calc(100vh - 260px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
               <Spin size="large" />
               <div style={{ fontSize: 15, fontWeight: 700 }}>正在写公众号长文</div>
               <div style={{ fontSize: 12.5, color: 'var(--text-tertiary)' }}>{genStep || '请稍等…'}</div>
@@ -727,18 +727,18 @@ ${body}
               </div>
 
               {/* 封面 */}
-              <div className="app-card" style={{ padding: 15, marginBottom: 18 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
-                  <span style={{ fontWeight: 800, fontSize: 14 }}>
+              <div className="app-card" style={{ padding: 13, marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 9 }}>
+                  <span style={{ fontWeight: 700, fontSize: 13 }}>
                     <PictureOutlined /> 公众号封面
                   </span>
                   <Tag color={cover ? 'green' : 'default'} style={{ marginInlineEnd: 0 }}>
                     {cover ? '已生成' : '未生成'}
                   </Tag>
                 </div>
-                <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
                   <div style={{
-                    width: 330, maxWidth: '100%', aspectRatio: '900 / 383', borderRadius: 9, overflow: 'hidden',
+                    width: 310, maxWidth: '100%', aspectRatio: '900 / 383', borderRadius: 8, overflow: 'hidden',
                     background: 'linear-gradient(135deg, #101827 0%, #2a1740 100%)', position: 'relative',
                     border: '1px solid var(--border)',
                   }}>
@@ -756,7 +756,7 @@ ${body}
                     )}
                   </div>
                   <div style={{
-                    width: 96, height: 96, borderRadius: 9, overflow: 'hidden', flexShrink: 0,
+                    width: 88, height: 88, borderRadius: 8, overflow: 'hidden', flexShrink: 0,
                     background: 'linear-gradient(135deg, #101827 0%, #2a1740 100%)', position: 'relative',
                     border: '1px solid var(--border)',
                   }}>
@@ -794,7 +794,7 @@ ${body}
               {review && <ReviewBlock review={review} />}
 
               {/* 标题、摘要、正文 */}
-              <div className="app-card" style={{ padding: '18px 20px', marginBottom: 16 }}>
+              <div className="app-card" style={{ padding: '14px 16px', marginBottom: 14 }}>
                 <Field label="标题" hint="公众号标题最多 64 字，建议 12-24 字；改完可以重新生成封面。">
                   <Input
                     value={article.title}
@@ -821,18 +821,18 @@ ${body}
                 className="wechat-paper"
                 style={{
                   background: '#fff', border: '1px solid var(--border)', borderRadius: 12,
-                  padding: '34px 38px 46px', marginBottom: 24,
+                  padding: '30px 34px 40px', marginBottom: 20,
                 }}
               >
                 <h1 style={{
-                  fontSize: 25, lineHeight: 1.42, fontWeight: 800, color: '#1f2937',
-                  margin: '0 0 14px', letterSpacing: '-.2px',
+                  fontSize: 24, lineHeight: 1.42, fontWeight: 700, color: '#1f2937',
+                  margin: '0 0 12px', letterSpacing: '-.2px',
                 }}>
                   {article.title}
                 </h1>
                 <div style={{
-                  fontSize: 14, lineHeight: 1.8, color: '#8a8a8a', paddingBottom: 20,
-                  borderBottom: '1px solid #f0ecf7', marginBottom: 24,
+                  fontSize: 13.5, lineHeight: 1.8, color: '#8a8a8a', paddingBottom: 16,
+                  borderBottom: '1px solid #f0ecf7', marginBottom: 20,
                 }}>
                   {article.digest}
                 </div>

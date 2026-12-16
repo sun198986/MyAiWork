@@ -46,25 +46,25 @@ function IdeaRow({
     <div
       onClick={() => onSelect(topic)}
       style={{
-        padding: '11px 16px',
+        padding: '9px 12px',
         cursor: 'pointer',
-        borderBottom: '1px solid #f5f5f5',
-        background: selected ? '#fff2f3' : '#fff',
-        borderLeft: selected ? '3px solid #ff4757' : '3px solid transparent',
+        borderBottom: '1px solid var(--line)',
+        background: selected ? 'var(--primary-soft)' : 'transparent',
+        borderLeft: selected ? '3px solid var(--primary)' : '3px solid transparent',
         transition: 'all 0.15s',
       }}
-      onMouseEnter={e => { if (!selected) e.currentTarget.style.background = '#fafafa' }}
-      onMouseLeave={e => { if (!selected) e.currentTarget.style.background = '#fff' }}
+      onMouseEnter={e => { if (!selected) e.currentTarget.style.background = 'var(--surface-soft)' }}
+      onMouseLeave={e => { if (!selected) e.currentTarget.style.background = 'transparent' }}
     >
-      <div style={{ fontSize: 13.5, lineHeight: 1.5, color: selected ? '#ff4757' : '#444' }}>
+      <div style={{ fontSize: 12.5, lineHeight: 1.5, color: selected ? 'var(--primary-ink)' : '#444' }}>
         {topic.title}
       </div>
-      <div style={{ marginTop: 4, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Tag color={color} style={{ fontSize: 10, lineHeight: '16px', margin: 0 }}>{label}</Tag>
+      <div style={{ marginTop: 3, display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Tag color={color} style={{ fontSize: 10.5, lineHeight: '16px', margin: 0 }}>{label}</Tag>
         {topic.hotValue > 0 && (
-          <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>🔥 {fmtHot(topic.hotValue)}</span>
+          <span style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>🔥 {fmtHot(topic.hotValue)}</span>
         )}
-        {selected && <ArrowRightOutlined style={{ color: '#ff4757', fontSize: 11 }} />}
+        {selected && <ArrowRightOutlined style={{ color: 'var(--primary)', fontSize: 10 }} />}
       </div>
     </div>
   )
@@ -73,9 +73,9 @@ function IdeaRow({
 function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   return (
     <div>
-      <div style={{ padding: '12px 16px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>{title}</span>
-        <span style={{ fontSize: 10, color: '#bbb' }}>{hint}</span>
+      <div style={{ padding: '10px 14px 7px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)' }}>{title}</span>
+        <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{hint}</span>
       </div>
       {children}
     </div>
@@ -93,8 +93,7 @@ export function TopicIdeaPanel({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       {/* 搜索区 */}
-      <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
-        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>💡 选题灵感</div>
+      <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border)' }}>
         <Input.Search
           value={keyword}
           onChange={e => onKeywordChange(e.target.value)}
@@ -126,7 +125,7 @@ export function TopicIdeaPanel({
       {/* 系统推荐选题 */}
       <div style={{ padding: '12px 16px 0' }}>
         <div style={{
-          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+          background: 'linear-gradient(135deg, var(--primary-2) 0%, var(--primary) 100%)',
           borderRadius: 10, padding: '12px 14px',
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -158,7 +157,7 @@ export function TopicIdeaPanel({
                 block
                 size="small"
                 onClick={() => onUseRecommendation(recom.topic)}
-                style={{ marginTop: 8, background: 'var(--surface)', color: '#764ba2', border: 'none', fontWeight: 700 }}
+                style={{ marginTop: 8, background: 'var(--surface)', color: 'var(--primary-ink)', border: 'none', fontWeight: 700 }}
               >
                 {selectedTopic?.title === recom.topic.title ? '✓ 已采用' : '采用这个选题'}
               </Button>

@@ -46,7 +46,7 @@ export function LocalPanel({
         margin: 12,
         borderRadius: 12,
         padding: 14,
-        background: 'linear-gradient(135deg, #ff6b35 0%, #ff4757 100%)',
+        background: 'linear-gradient(135deg, var(--primary-2) 0%, var(--primary) 100%)',
         color: '#fff',
       }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
