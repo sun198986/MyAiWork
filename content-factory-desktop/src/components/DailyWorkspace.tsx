@@ -149,26 +149,24 @@ export function DailyWorkspace({
                   <Tag color="blue" style={{ marginInlineEnd: 0 }}>{DAILY_KIND_TOPIC[kind]}</Tag>
                   {!isMicro && city && <Tag style={{ marginInlineEnd: 0 }}>{city}</Tag>}
                   {isMicro && plan.insightTopic && <Tag style={{ marginInlineEnd: 0 }}>{plan.insightTopic.category}</Tag>}
-                  {schedule.enabled ? (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-tertiary)' }}>
-                      <ClockCircleOutlined />
-                      <TimePicker
-                        size="small"
-                        value={dayjs(time, 'HH:mm')}
-                        format="HH:mm"
-                        minuteStep={5}
-                        allowClear={false}
-                        onChange={(value: Dayjs | null) => {
-                          if (value) onScheduleTimeChange(kind, value.format('HH:mm'))
-                        }}
-                        style={{ width: 76 }}
-                      />
-                    </span>
-                  ) : (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, color: 'var(--text-tertiary)' }}>
-                      <ClockCircleOutlined /> 建议 {time}
-                    </span>
-                  )}
+                  <span
+                    title="定时发布时间，可自行设置"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-tertiary)' }}
+                  >
+                    <ClockCircleOutlined />
+                    <TimePicker
+                      size="small"
+                      value={dayjs(time, 'HH:mm')}
+                      format="HH:mm"
+                      minuteStep={1}
+                      allowClear={false}
+                      needConfirm={false}
+                      onChange={(value: Dayjs | null) => {
+                        if (value) onScheduleTimeChange(kind, value.format('HH:mm'))
+                      }}
+                      style={{ width: 78 }}
+                    />
+                  </span>
                 </div>
 
                 <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', lineHeight: 1.5 }}>
