@@ -225,10 +225,11 @@ content-factory-desktop/
 ### 正文配图
 
 - 文件：`articleIllustrator.js`
-- 底图来源：优先由 `aiImageBackground.js` 调用本地 magpie 的 `doubao-work/seedream` 生成写实照片底图（只生成无文字画面，中文标题/摘要仍由 Edge 叠字），未登录、超时或接口异常时自动回退本地 SVG 插画
+- 底图来源：优先由 `aiImageBackground.js` 调用本地 magpie 的百炼 `wan2.7-image-pro` 生成写实照片底图（只生成无文字画面，中文标题/摘要仍由 Edge 叠字），超时或接口异常时自动回退本地 SVG 插画
 - 画面标注：AI 底图标注「AI 生成示意图 · 非实景照片」，插画标注「原创矢量插画 · 非实景照片」
 - AI 底图按「场景 + 3 种光线变体 + 城市」缓存，同一组合只生成一次；缓存目录见第 6 节。删除缓存后会重新调用生图模型
-- 环境变量：`CF_AI_IMAGES=0` 关闭 AI 底图；`CF_IMAGE_MODEL`、`CF_IMAGE_SIZE`（默认 1280x720）、`CF_IMAGE_API_URL`、`CF_IMAGE_TOKEN`、`CF_IMAGE_TIMEOUT_MS`、`CF_IMAGE_FAILURE_COOLDOWN_MS`（默认 10 分钟）可覆盖默认值
+- 环境变量：`CF_AI_IMAGES=0` 关闭 AI 底图；`CF_IMAGE_MODEL`（默认 `wan2.7-image-pro`）、`CF_IMAGE_SIZE`（默认 1280x720）、`CF_IMAGE_API_URL`、`CF_IMAGE_TOKEN`、`CF_IMAGE_TIMEOUT_MS`、`CF_IMAGE_FAILURE_COOLDOWN_MS`（默认 10 分钟）可覆盖默认值
+- 百炼 `wan2.7-image-pro` 要求总像素在 589824–16777216 之间，当前正文 1280×720（921600）和封面 1280×1024（1310720）都满足；不要传 512×512 这类小尺寸，否则接口会返回 400
 - 尺寸：1200×675，2 倍输出 2400×1350
 - 按文章 `##` / `###` 小标题（或加粗小标题）提取 2–3 个段落；「还有一点 / 写在最后 / 小结 / 附」等收尾标题优先跳过，避免把免责声明做成配图
 - 每张卡片包含：栏目名、序号、小标题、摘要、话题标签
@@ -425,28 +426,31 @@ content-factory-desktop/
 20. **自动发布开关默认关闭**
    开关值存在 `localStorage.cf_auto_publish`，只有用户在本机「设置 → 自动发布」里手动打开才为 `'1'`。代码不得默认开启、不得在测试或聊天指令里替用户打开。开启后只有 `runDaily` 的今日一键创作会调用自动确认，且必须已经通过发布检查并成功填入发布页；确认失败或遇到验证码保持 `dailyPreparedKind`，让用户能在应用内手动「确认发布」。手动文章页和独立微头条页不走自动确认。
 
-21. **AI 配图 / 封面依赖本地文生图模型**
-   `aiImageBackground.js` 调用 magpie 的 `/v1/images/generations`，默认模型 `doubao-work/seedream`。正文配图和封面都优先走 AI 写实底图；需要先在 magpie 里登录「豆包工作」，且网关的生图适配正常。未登录、超时或返回 5xx 时只打印 `[AI配图] 底图生成失败，回退本地插画`，并默认冷却 10 分钟不再尝试（`CF_IMAGE_FAILURE_COOLDOWN_MS` 可调），配图和封面仍会正常生成，不会让整个流程失败。不要把 AI 生图改成强依赖。实测 3 张正文配图约 150 秒（插件 `maxConcurrency: 1`，逐张生成），封面单张约 50–70 秒，属于正常耗时。封面尺寸按 1280×1024 请求（5:4，贴近头条封面比例），正文配图默认 1280×720。
+21. **AI 配图 / 封面走百炼 wan2.7-image-pro**
+   `aiImageBackground.js` 调用 magpie 的 `/v1/images/generations`，默认模型 `wan2.7-image-pro`，由 magpie 路由到百炼 token-plan，不再依赖「豆包工作」登录。正文配图和封面都优先走 AI 写实底图；接口超时、返回非 2xx 或没有图片数据时只打印 `[AI配图] 底图生成失败，回退本地插画`，并默认冷却 10 分钟不再尝试（`CF_IMAGE_FAILURE_COOLDOWN_MS` 可调），配图和封面仍会正常生成，不会让整个流程失败。不要把 AI 生图改成强依赖。单张实测约 20–30 秒，随网络和队列波动；封面按 1280×1024 请求（5:4，贴近头条封面比例），正文配图默认 1280×720，二者都满足 wan2.7 的最小像素要求。
 
 22. **AI 底图有缓存，删缓存会产生新调用**
-   底图按 `模型|尺寸|prompt` 的 SHA1 存在 `%APPDATA%\ai-content-factory\article-images\ai-backgrounds\`。每个场景最多 3 种光线变体，同城同场景复用；手动删除缓存后，下次生成配图会重新调用生图模型（可能产生费用/耗时）。`CF_AI_IMAGES=0` 可整体关闭 AI 底图。
+   底图按 `模型|尺寸|prompt` 的 SHA1 存在 `%APPDATA%\ai-content-factory\article-images\ai-backgrounds\`。每个场景最多 3 种光线变体，同城同场景复用；手动删除缓存后，下次生成配图会重新调用生图模型（可能产生费用/耗时）。缓存 key 包含模型名，所以从 seedream 切到 wan2.7 后不会复用旧图；旧缓存文件仍留在目录里，切回旧模型时才会命中。`CF_AI_IMAGES=0` 可整体关闭 AI 底图。
 
-23. **评论助手只生成草稿，抓取链接限制在头条域名**
+23. **服务端 Node 16 需要 node-fetch 兜底**
+   项目运行时是 Node v16，没有全局 `fetch`。`aiImageBackground.js` 顶部用 `globalThis.fetch || require('node-fetch')` 兜底，`node-fetch` 2.7 已随依赖安装。新增服务端 fetch 调用时不要直接假设全局 `fetch` 存在，否则会静默回退本地插画并打印 `fetch is not defined`。
+
+24. **评论助手只生成草稿，抓取链接限制在头条域名**
    `/api/comment/extract` 只接受 `toutiao.com` / `*.toutiao.com`，其他域名一律拒绝，避免本地服务被当成任意 URL 代理。头条视频页（`/video/...`）没有文字正文，会直接提示粘贴；正文选择器优先 `<article>`，其次 `.article-content` 等，最后回退 `<p>` 和 `body`。
    「你问我答」等话题聚合页返回 `posts` 数组，依赖 `.thread` 元素上的 React fiber props（`thread_id`、`content`、`user.screen_name`、`publish_time`）。话题页后面会混入推荐内容，代码按 `#...你问我答#` 过滤；活动话题改名时要同步过滤正则。头条前端升级后如果 `posts` 为空，先检查 `.thread` 类名和这些字段。评论生成走 `/api/llm/chat/completions`，默认 3 条，温度 0.85；生成结果不会自动发送，只有用户点「填入评论」并在检查弹窗确认后才写入评论框。
 
-24. **评论填入依赖头条帖子页 DOM**
+25. **评论填入依赖头条帖子页 DOM**
    评论填入只支持单条微头条 `https://www.toutiao.com/w/<id>/`，不支持文章页、视频页和话题聚合页。当前评论框是 `.comment-textarea`（contenteditable DIV），外层 `.ttp-comment-input`；代码按 `.ttp-comment-input .comment-textarea` → `.comment-textarea` → `[contenteditable="true"]` 逐级查找可见元素。头条改版后如果找不到评论框，先检查这几个选择器和 `.ttp-comment-block`。填入用 Playwright `fill`，已验证不会触发发送；页面弹窗遮挡导致点击失败时，会提示手动复制。登录态复用头条号扫码 session，`www.toutiao.com` 登录失效时需重新扫码。
    热度读取依赖同一个帖子页的 `.detail-side-interaction`：`.detail-like span` 是点赞数，`.detail-interaction-comment span` 是评论数。改版后如果所有帖子热度都是 0，先检查这两个选择器；话题页本身不返回单帖热度，必须逐条打开详情页。
    头条的「评论」按钮由 React 状态控制，单纯 `locator.fill()` 只改 DOM，按钮会一直是灰的。填入后必须在末尾输入一个空格再退格，触发真实输入事件，按钮才会变亮；代码随后检查 `.submit-btn` 是否还有 `disable` 类，若仍是灰的就在返回里带 `submitEnabled: false`，提示登录状态或账号评论权限有问题。整个过程不按 Enter、不点发送。
 
-25. **豆包工作插件 0.1.27 的已知 Bug（已在本地补丁）**
-   该插件 `doubao.mjs` 中 `LEVELS = ["低","中","高","极高","最高"]` 缺少 `"自动"`，而生图路径 `draw()` 会以 `model: "auto"` 调用，推理强度校验始终读不到 `"自动"`，最终报 `豆包设置推理强度失败：推理强度 stayed` 并返回 502。本地已把 `"自动"` 加进 `LEVELS`，补丁文件位于：
+26. **豆包工作插件 0.1.27 的已知 Bug（仅旧 seedream 路由相关）**
+   默认生图已切到百炼 `wan2.7-image-pro`，不再经过这个插件；只有手动把 `CF_IMAGE_MODEL` 设回 `doubao-work/seedream` 时才需要看这一条。该插件 `doubao.mjs` 中 `LEVELS = ["低","中","高","极高","最高"]` 缺少 `"自动"`，而生图路径 `draw()` 会以 `model: "auto"` 调用，推理强度校验始终读不到 `"自动"`，最终报 `豆包设置推理强度失败：推理强度 stayed` 并返回 502。本地已把 `"自动"` 加进 `LEVELS`，补丁文件位于：
    - `~/.config/magpie/plugins/node_modules/@magpie-community/opencode-doubao-work-auth/doubao.mjs`
    - `~/.cache/magpie/bun/install-cache/.../doubao.mjs`（同版本缓存，已同步）
    每处均留有 `doubao.mjs.bak` 备份。修改后需结束 `magpie-bun.exe`（magpie 会按需重启插件宿主，不要结束 `magpie.exe` 网关），首次调用可能提示「豆包没有登录」，等桌面端恢复会话后重试即可。插件升级/重装后若 502 复发，先检查 `LEVELS` 是否又被覆盖。
 
-26. **公众号模块只做到「生成 + 排版 + 导出」，不自动发布**
+27. **公众号模块只做到「生成 + 排版 + 导出」，不自动发布**
    个人订阅号不能微信认证，官方「草稿箱/发布」接口只对认证的订阅号和服务号开放，所以本模块没有自动群发能力。`WechatPanel` 只调用本地 LLM 和 `/api/wechat-cover/*`，不会登录公众号后台、不会点群发；「复制排版」依赖浏览器 Clipboard API，Edge 拒绝剪贴板权限时改用「下载 HTML」。
    公众号封面尺寸按微信后台建议：首图 900×383，分享小图 200×200；实际输出 2 倍/3 倍图，上传后由微信压缩。AI 底图复用 `aiImageBackground.js` 缓存，新增 `couple`/`home` 场景；如果封面主体和文章不搭，先在 `wechatCover.js` 的 `pickWechatScene()` 调整关键词，或临时设 `CF_AI_COVER=0` 用本地渐变。
    账号定位和本机草稿只存在浏览器 localStorage（`cf_wechat_profile`、`cf_wechat_drafts`），换电脑不会同步；不要把公众号密码、Cookie、AppSecret 写进仓库。

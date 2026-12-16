@@ -1,7 +1,7 @@
 /**
  * AI 配图底图生成器
  *
- * 调用本地 magpie 网关的文生图模型（默认 doubao-work/seedream），
+ * 调用本地 magpie 网关的文生图模型（默认百炼 wan2.7-image-pro），
  * 为文章配图生成写实照片底图；生成失败或未登录时返回 null，
  * 由 articleIllustrator 自动回退到原来的本地 SVG 插画。
  *
@@ -16,7 +16,7 @@
  * 环境变量：
  *   CF_AI_IMAGES=0          关闭 AI 底图，强制使用本地插画
  *   CF_IMAGE_API_URL        生图接口，默认 http://127.0.0.1:3425/v1/images/generations
- *   CF_IMAGE_MODEL          生图模型，默认 doubao-work/seedream
+ *   CF_IMAGE_MODEL          生图模型，默认 wan2.7-image-pro（百炼）
  *   CF_IMAGE_SIZE           请求尺寸，默认 1280x720
  *   CF_IMAGE_TOKEN          网关 Token，默认读 MAGPIE_TOKEN，否则 magpie
  *   CF_IMAGE_TIMEOUT_MS     单张超时，默认 120000
@@ -26,6 +26,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+// 项目运行的 Node 16 没有全局 fetch，用 node-fetch 兜底
+const fetch = globalThis.fetch || require('node-fetch');
 
 const DATA_DIR = path.join(process.env.APPDATA || os.homedir(), 'ai-content-factory');
 const ARTICLE_IMAGES_DIR = path.join(DATA_DIR, 'article-images');
@@ -33,7 +35,7 @@ const AI_BACKGROUND_DIR = path.join(ARTICLE_IMAGES_DIR, 'ai-backgrounds');
 fs.mkdirSync(AI_BACKGROUND_DIR, { recursive: true });
 
 const API_URL = process.env.CF_IMAGE_API_URL || 'http://127.0.0.1:3425/v1/images/generations';
-const MODEL = process.env.CF_IMAGE_MODEL || 'doubao-work/seedream';
+const MODEL = process.env.CF_IMAGE_MODEL || 'wan2.7-image-pro';
 const SIZE = process.env.CF_IMAGE_SIZE || '1280x720';
 const TOKEN = process.env.CF_IMAGE_TOKEN || process.env.MAGPIE_TOKEN || 'magpie';
 const TIMEOUT_MS = Number(process.env.CF_IMAGE_TIMEOUT_MS) || 120000;
