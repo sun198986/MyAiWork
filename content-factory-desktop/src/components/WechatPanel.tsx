@@ -489,6 +489,7 @@ ${body}
           </div>
 
           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 9 }}>
+            <Tag color="green" style={{ marginInlineEnd: 0 }}>男生视角</Tag>
             <Tag color="blue" style={{ marginInlineEnd: 0 }}>{profile.wordCount} 字</Tag>
             <Tag style={{ marginInlineEnd: 0 }}>{profile.audience.slice(0, 16)}{profile.audience.length > 16 ? '…' : ''}</Tag>
           </div>
@@ -880,7 +881,7 @@ ${body}
         </Field>
         <Field
           label="我的性格 / 日常说话"
-          hint="越具体越像你：你是直接还是委婉，爱不爱自嘲，跟熟人怎么聊天，常挂在嘴边的话。会直接影响选题和正文口吻。"
+          hint="公众号固定用男生第一人称写，这里写这个男生的性格和说话习惯。越具体越像你：直接还是委婉，爱不爱自嘲，跟熟人怎么聊天，常挂在嘴边的话。"
         >
           <Input.TextArea
             value={profile.personality}
