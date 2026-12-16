@@ -228,7 +228,7 @@ function writeHistory(history: DailyHistory) {
   } catch {}
 }
 
-function dateKey(date: Date): string {
+export function dateKey(date: Date): string {
   const m = `${date.getMonth() + 1}`.padStart(2, '0')
   const d = `${date.getDate()}`.padStart(2, '0')
   return `${date.getFullYear()}-${m}-${d}`

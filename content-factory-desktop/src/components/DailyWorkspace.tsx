@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react'
-import { Alert, Button, Space, Spin, Tag } from 'antd'
+import { Alert, Button, Space, Spin, Switch, Tag, TimePicker } from 'antd'
 import {
-  CheckCircleOutlined, EnvironmentOutlined, FileTextOutlined,
-  MessageOutlined, ReloadOutlined, SafetyCertificateOutlined,
+  CheckCircleOutlined, ClockCircleOutlined, EnvironmentOutlined, FileTextOutlined,
+  HistoryOutlined, MessageOutlined, ReloadOutlined, SafetyCertificateOutlined,
   ThunderboltOutlined, UserOutlined,
 } from '@ant-design/icons'
+import dayjs, { Dayjs } from 'dayjs'
 import type { DailyKind, DailyPlan } from '../services/dailyPlan'
 import { DAILY_KIND_TOPIC } from '../services/dailyPlan'
+import type { PublishRecord } from '../services/publishLog'
 import type { ArticleReview, RiskLevel } from '../services/review'
 
 export interface DailyPreview {
@@ -31,9 +33,14 @@ interface Props {
   confirming: boolean
   done: boolean
   autoPublish: boolean
+  scheduleEnabled: boolean
+  scheduleTime: string
+  publishRecords: PublishRecord[]
   onKindChange: (kind: DailyKind) => void
   onReroll: () => void
   onRun: () => void
+  onScheduleEnabledChange: (value: boolean) => void
+  onScheduleTimeChange: (value: string) => void
   onConfirm: () => void
   onDiscard: () => void
   onOpenAccount: () => void
@@ -50,11 +57,16 @@ const RISK_COLOR: Record<RiskLevel, string> = { 低: 'green', 中: 'orange', 高
 const VERDICT_COLOR: Record<string, string> = {
   可发表: 'green', 修改后可发表: 'orange', 不建议发表: 'red',
 }
+const PUBLISH_STATUS_COLOR: Record<PublishRecord['status'], string> = {
+  已发布: 'green', 待确认: 'orange', 失败: 'red',
+}
 
 export function DailyWorkspace({
   plan, city, connected, running, step, error, preview, review,
   prepared, preparedKind, confirming, done, autoPublish,
-  onKindChange, onReroll, onRun, onConfirm, onDiscard, onOpenAccount, onOpenLocal,
+  scheduleEnabled, scheduleTime, publishRecords,
+  onKindChange, onReroll, onRun, onScheduleEnabledChange, onScheduleTimeChange,
+  onConfirm, onDiscard, onOpenAccount, onOpenLocal,
 }: Props) {
   const isArticle = plan.kind !== 'micro'
   const missingCity = isArticle && !city
@@ -74,6 +86,7 @@ export function DailyWorkspace({
           <Space size={6} wrap>
             <Tag color="blue" style={{ marginInlineEnd: 0 }}>{plan.dateKey}</Tag>
             {autoPublish && <Tag color="orange" style={{ marginInlineEnd: 0 }}>自动发布已开启</Tag>}
+            {scheduleEnabled && <Tag color="purple" style={{ marginInlineEnd: 0 }}>定时 {scheduleTime}</Tag>}
           </Space>
         </div>
 
@@ -318,8 +331,100 @@ export function DailyWorkspace({
           />
         )}
 
+        {/* 定时发布 */}
+        <div style={{
+          marginTop: 14, borderRadius: 12, padding: '13px 15px',
+          background: 'var(--surface)', border: '1px solid var(--border)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
+              <ClockCircleOutlined /> 定时发布
+            </span>
+            <Switch size="small" checked={scheduleEnabled} onChange={onScheduleEnabledChange} />
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--text-tertiary)', lineHeight: 1.7, marginTop: 6 }}>
+            每天到点自动生成并直接提交；错过时间会在当天补发一次。需要开启「自动发布」，并且保持应用窗口打开。
+          </div>
+          {scheduleEnabled && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10 }}>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>发布时间</span>
+              <TimePicker
+                size="small"
+                value={dayjs(scheduleTime, 'HH:mm')}
+                format="HH:mm"
+                minuteStep={5}
+                onChange={(value: Dayjs | null) => {
+                  if (value) onScheduleTimeChange(value.format('HH:mm'))
+                }}
+                style={{ width: 100 }}
+              />
+            </div>
+          )}
+          {scheduleEnabled && !autoPublish && (
+            <div style={{ marginTop: 8, fontSize: 11, color: '#cf1322' }}>
+              自动发布已关闭，定时任务不会执行。
+            </div>
+          )}
+          {scheduleEnabled && autoPublish && (
+            <div style={{ marginTop: 8, background: '#f6ffed', borderRadius: 6, padding: '6px 10px', fontSize: 11, color: '#389e0d' }}>
+              ⏰ 每天 {scheduleTime} 自动发布；错过的当天补发
+            </div>
+          )}
+        </div>
+
+        {/* 发布记录 */}
+        <div style={{
+          marginTop: 12, borderRadius: 12, padding: '13px 15px',
+          background: 'var(--surface)', border: '1px solid var(--border)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
+              <HistoryOutlined /> 发布记录
+            </span>
+            <span style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>最近 10 条</span>
+          </div>
+          {publishRecords.length === 0 ? (
+            <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', marginTop: 8 }}>
+              还没有发布记录。定时或手动发布后会自动记在这里。
+            </div>
+          ) : (
+            <div style={{ marginTop: 6 }}>
+              {publishRecords.slice(0, 10).map(record => (
+                <div key={record.id} style={{ padding: '8px 0', borderTop: '1px solid var(--border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <Tag color="blue" style={{ marginInlineEnd: 0 }}>{record.platform}</Tag>
+                    <Tag style={{ marginInlineEnd: 0 }}>{record.kind}</Tag>
+                    <Tag color={PUBLISH_STATUS_COLOR[record.status]} style={{ marginInlineEnd: 0 }}>{record.status}</Tag>
+                    {record.source === '定时' && <Tag color="purple" style={{ marginInlineEnd: 0 }}>定时</Tag>}
+                    <span style={{ marginLeft: 'auto', fontSize: 10.5, color: 'var(--text-tertiary)' }}>
+                      {dayjs(record.at).format('MM-DD HH:mm')}
+                    </span>
+                  </div>
+                  <div
+                    title={record.title}
+                    style={{
+                      fontSize: 12, fontWeight: 600, color: 'var(--text)', marginTop: 4,
+                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {record.title}
+                  </div>
+                  {record.note && (
+                    <div style={{
+                      fontSize: 10.5, marginTop: 2, lineHeight: 1.6,
+                      color: record.status === '失败' ? '#cf1322' : 'var(--text-tertiary)',
+                    }}>
+                      {record.note}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div style={{ marginTop: 14, fontSize: 10.5, color: 'var(--text-tertiary)', lineHeight: 1.8 }}>
-          选题会按日期自动轮换，已经生成过的角度会记下来，下次尽量不重复。所有内容都要先过查重、法律和事实检查；结论为「不建议发表」时不会填入发布页。微头条没有预览步骤，发布就是直接提交上线。{autoPublish ? '自动发布只对今日一键创作生效，可随时在设置里关闭。' : ''}
+          选题会按日期自动轮换，已经生成过的角度会记下来，下次尽量不重复。所有内容都要先过查重、法律和事实检查；结论为「不建议发表」时不会填入发布页。微头条没有预览步骤，发布就是直接提交上线。{autoPublish ? '自动发布只对今日一键创作生效，可随时在设置里关闭。' : ''}{scheduleEnabled ? ' 定时发布需要应用窗口保持打开，关闭窗口后不会执行。' : ''}
         </div>
       </div>
     </div>
