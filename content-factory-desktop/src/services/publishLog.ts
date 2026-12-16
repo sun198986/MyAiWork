@@ -1,4 +1,5 @@
 import { dateKey } from './dailyPlan'
+import type { DailyKind } from './dailyPlan'
 
 export type PublishPlatform = '头条' | '公众号'
 export type PublishRecordStatus = '待确认' | '已发布' | '失败'
@@ -12,6 +13,8 @@ export interface PublishRecord {
   dateKey: string
   platform: PublishPlatform
   kind: '文章' | '微头条'
+  /** 今日任务的三个固定条目；旧记录可能没有 */
+  dailyKind?: DailyKind
   title: string
   status: PublishRecordStatus
   source: PublishRecordSource
@@ -21,6 +24,7 @@ export interface PublishRecord {
 export interface NewPublishRecord {
   platform: PublishPlatform
   kind: '文章' | '微头条'
+  dailyKind?: DailyKind
   title: string
   status: PublishRecordStatus
   source: PublishRecordSource
@@ -87,13 +91,15 @@ export function updateLatestDailyRecord(
   status: PublishRecordStatus,
   note?: string,
   date = new Date(),
+  kind?: DailyKind,
 ): boolean {
   const today = dateKey(date)
   const records = readPublishRecords()
   const index = records.findIndex(item =>
     item.dateKey === today &&
     (item.source === '今日' || item.source === '定时') &&
-    item.status === '待确认',
+    item.status === '待确认' &&
+    (!kind || item.dailyKind === kind),
   )
   if (index < 0) return false
   records[index] = { ...records[index], status, note }
@@ -101,12 +107,23 @@ export function updateLatestDailyRecord(
   return true
 }
 
-/** 今天是否已经有今日任务填入发布页或发布成功，用于定时任务防重复 */
-export function hasDailyRecordToday(date = new Date()): boolean {
+/** 今天这个条目最近一次记录（已发布 / 待确认 / 失败 / 无） */
+export function latestDailyRecordFor(kind: DailyKind, date = new Date()): PublishRecord | null {
   const today = dateKey(date)
-  return readPublishRecords().some(item =>
+  return readPublishRecords().find(item =>
     item.dateKey === today &&
-    (item.source === '今日' || item.source === '定时') &&
-    (item.status === '待确认' || item.status === '已发布'),
-  )
+    item.dailyKind === kind &&
+    (item.source === '今日' || item.source === '定时'),
+  ) || null
+}
+
+/** 今天这个条目是否已经尝试过（失败也算），定时任务据此不自动重试 */
+export function hasDailyAttemptToday(kind: DailyKind, date = new Date()): boolean {
+  return Boolean(latestDailyRecordFor(kind, date))
+}
+
+/** 今天的三个条目是否都已发布 */
+export function allDailyKindsPublished(date = new Date()): boolean {
+  const kinds: DailyKind[] = ['change', 'experience', 'micro']
+  return kinds.every(kind => latestDailyRecordFor(kind, date)?.status === '已发布')
 }

@@ -6,51 +6,40 @@ import {
   ThunderboltOutlined, UserOutlined,
 } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
-import type { DailyKind, DailyPlan } from '../services/dailyPlan'
+import type { DailyBatch, DailyKind } from '../services/dailyPlan'
 import { DAILY_KIND_TOPIC } from '../services/dailyPlan'
+import type { DailySchedule } from '../services/dailySchedule'
 import type { PublishRecord } from '../services/publishLog'
 import type { ArticleReview, RiskLevel } from '../services/review'
 
-export interface DailyPreview {
-  kind: DailyKind
-  title: string
-  excerpt: string
-  coverUrl?: string
-  imagesCount?: number
-}
-
 interface Props {
-  plan: DailyPlan
+  batch: DailyBatch
   city: string
   connected: boolean
   running: boolean
   step: string
   error: string
-  preview: DailyPreview | null
   review: ArticleReview | null
-  prepared: boolean
-  preparedKind: 'article' | 'micro' | null
+  preparedMode: 'article' | 'micro' | null
   confirming: boolean
   done: boolean
   autoPublish: boolean
-  scheduleEnabled: boolean
-  scheduleTime: string
+  schedule: DailySchedule
   publishRecords: PublishRecord[]
-  onKindChange: (kind: DailyKind) => void
   onReroll: () => void
-  onRun: () => void
+  onRunAll: () => void
   onScheduleEnabledChange: (value: boolean) => void
-  onScheduleTimeChange: (value: string) => void
+  onScheduleTimeChange: (kind: DailyKind, value: string) => void
   onConfirm: () => void
   onDiscard: () => void
   onOpenAccount: () => void
   onOpenLocal: () => void
 }
 
-const KINDS: Array<{ kind: DailyKind; icon: ReactNode }> = [
-  { kind: 'change', icon: <EnvironmentOutlined /> },
-  { kind: 'experience', icon: <FileTextOutlined /> },
-  { kind: 'micro', icon: <MessageOutlined /> },
+const KIND_META: Array<{ kind: DailyKind; label: string; icon: ReactNode }> = [
+  { kind: 'change', label: '记录当地变化', icon: <EnvironmentOutlined /> },
+  { kind: 'experience', label: '分享生活经验', icon: <FileTextOutlined /> },
+  { kind: 'micro', label: '今日微头条', icon: <MessageOutlined /> },
 ]
 
 const RISK_COLOR: Record<RiskLevel, string> = { 低: 'green', 中: 'orange', 高: 'red' }
@@ -61,32 +50,53 @@ const PUBLISH_STATUS_COLOR: Record<PublishRecord['status'], string> = {
   已发布: 'green', 待确认: 'orange', 失败: 'red',
 }
 
+function kindName(kind: DailyKind) {
+  if (kind === 'change') return '记录变化'
+  if (kind === 'experience') return '生活经验'
+  return '微头条'
+}
+
 export function DailyWorkspace({
-  plan, city, connected, running, step, error, preview, review,
-  prepared, preparedKind, confirming, done, autoPublish,
-  scheduleEnabled, scheduleTime, publishRecords,
-  onKindChange, onReroll, onRun, onScheduleEnabledChange, onScheduleTimeChange,
+  batch, city, connected, running, step, error, review,
+  preparedMode, confirming, done, autoPublish, schedule, publishRecords,
+  onReroll, onRunAll, onScheduleEnabledChange, onScheduleTimeChange,
   onConfirm, onDiscard, onOpenAccount, onOpenLocal,
 }: Props) {
-  const isArticle = plan.kind !== 'micro'
-  const missingCity = isArticle && !city
-  const lock = running || prepared
+  const lock = running || Boolean(preparedMode)
+  const missingCity = !city
+
+  const recordFor = (kind: DailyKind): PublishRecord | null => {
+    return publishRecords.find(record =>
+      record.dateKey === batch.dateKey &&
+      record.dailyKind === kind &&
+      (record.source === '今日' || record.source === '定时'),
+    ) || null
+  }
+
+  const records = KIND_META.map(meta => ({ ...meta, record: recordFor(meta.kind) }))
+  const remaining = records.filter(item => !item.record || item.record.status === '失败')
+  const publishedCount = records.filter(item => item.record?.status === '已发布').length
+  const attemptedAny = records.some(item => Boolean(item.record))
   const canRun = connected && !missingCity && !lock
+  const dueLabel = (kind: DailyKind) => schedule.times[kind]
+  const now = dayjs()
 
   return (
     <div className="app-card" style={{ flex: 1, overflow: 'auto', padding: '16px 18px' }}>
-      <div style={{ maxWidth: 1120, margin: '0 auto' }}>
+      <div style={{ maxWidth: 1180, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div>
             <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>今日一键创作</div>
             <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', marginTop: 4, lineHeight: 1.7 }}>
-              每天自动轮换：记录当地变化 / 分享本地生活经验 / 微头条。选一个角度，生成、检查后直接填入发布页。
+              每天 3 条：记录当地变化、分享本地生活经验、今日微头条。定时开启后按各自时间自动发布，错过当天补发。
             </div>
           </div>
           <Space size={6} wrap>
-            <Tag color="blue" style={{ marginInlineEnd: 0 }}>{plan.dateKey}</Tag>
+            <Tag color="blue" style={{ marginInlineEnd: 0 }}>{batch.dateKey}</Tag>
             {autoPublish && <Tag color="orange" style={{ marginInlineEnd: 0 }}>自动发布已开启</Tag>}
-            {scheduleEnabled && <Tag color="purple" style={{ marginInlineEnd: 0 }}>定时 {scheduleTime}</Tag>}
+            {schedule.enabled
+              ? <Tag color="purple" style={{ marginInlineEnd: 0 }}>定时 {schedule.times.change} / {schedule.times.experience} / {schedule.times.micro}</Tag>
+              : <Tag style={{ marginInlineEnd: 0 }}>定时已关闭</Tag>}
           </Space>
         </div>
 
@@ -96,92 +106,132 @@ export function DailyWorkspace({
             type="warning"
             showIcon
             message="自动发布已开启"
-            description="生成并检查通过后会直接填入发布页并点击头条发布，不再弹应用内确认。发布后只能删除或撤回；遇到验证码或页面异常会停下提醒你。"
+            description="定时或手动发布时会直接填入发布页并点击头条发布，不再逐条弹应用内确认。发布后只能删除或撤回；遇到验证码或页面异常会停下提醒你。"
           />
         )}
 
-        {/* 三类内容切换 */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 14 }}>
-          {KINDS.map(item => {
-            const active = plan.kind === item.kind
+        {/* 三条内容 */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 10, marginTop: 14 }}>
+          {records.map(({ kind, label, icon, record }) => {
+            const plan = batch.items.find(item => item.kind === kind)
+            if (!plan) return null
+            const isMicro = kind === 'micro'
+            const time = dueLabel(kind)
+            const pastDue = now.format('HH:mm') >= time
+            let statusText = '未发布'
+            let statusColor = 'default'
+            if (record) {
+              statusText = record.status
+              statusColor = PUBLISH_STATUS_COLOR[record.status]
+            } else if (schedule.enabled) {
+              statusText = pastDue ? '等待补发' : `等待 ${time}`
+              statusColor = pastDue ? 'orange' : 'blue'
+            }
+
             return (
-              <button
-                key={item.kind}
-                type="button"
-                disabled={lock}
-                onClick={() => onKindChange(item.kind)}
+              <div
+                key={kind}
                 style={{
-                  textAlign: 'left', cursor: lock ? 'not-allowed' : 'pointer',
-                  borderRadius: 10, padding: '10px 12px',
-                  background: active ? 'var(--primary-soft)' : 'var(--surface)',
-                  border: `1px solid ${active ? 'var(--primary-soft-2)' : 'var(--border)'}`,
-                  color: active ? 'var(--primary-ink)' : 'var(--text-secondary)',
-                  opacity: lock && !active ? 0.55 : 1,
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  fontSize: 12.5, fontWeight: active ? 700 : 500,
-                  transition: 'all .18s',
+                  borderRadius: 12, padding: '13px 15px',
+                  background: 'linear-gradient(135deg, var(--primary-softer), var(--primary-soft))',
+                  border: `1px solid ${record?.status === '失败' ? '#ffa39e' : 'var(--primary-soft-2)'}`,
+                  display: 'flex', flexDirection: 'column', gap: 8,
                 }}
               >
-                {item.icon}
-                <span>{item.kind === 'change' ? '记录当地变化' : item.kind === 'experience' ? '分享生活经验' : '今日微头条'}</span>
-              </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--primary-ink)' }}>
+                    {icon} {label}
+                  </span>
+                  <Tag color={statusColor} style={{ marginInlineEnd: 0, marginLeft: 'auto' }}>{statusText}</Tag>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <Tag color="blue" style={{ marginInlineEnd: 0 }}>{DAILY_KIND_TOPIC[kind]}</Tag>
+                  {!isMicro && city && <Tag style={{ marginInlineEnd: 0 }}>{city}</Tag>}
+                  {isMicro && plan.insightTopic && <Tag style={{ marginInlineEnd: 0 }}>{plan.insightTopic.category}</Tag>}
+                  {schedule.enabled ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--text-tertiary)' }}>
+                      <ClockCircleOutlined />
+                      <TimePicker
+                        size="small"
+                        value={dayjs(time, 'HH:mm')}
+                        format="HH:mm"
+                        minuteStep={5}
+                        allowClear={false}
+                        onChange={(value: Dayjs | null) => {
+                          if (value) onScheduleTimeChange(kind, value.format('HH:mm'))
+                        }}
+                        style={{ width: 76 }}
+                      />
+                    </span>
+                  ) : (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, color: 'var(--text-tertiary)' }}>
+                      <ClockCircleOutlined /> 建议 {time}
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', lineHeight: 1.5 }}>
+                  「{plan.angle.title}」
+                </div>
+                <div style={{
+                  fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.7,
+                  display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                }}>
+                  {plan.angle.hint}
+                </div>
+                {record?.note && (
+                  <div style={{
+                    fontSize: 10.5, lineHeight: 1.6,
+                    color: record.status === '失败' ? '#cf1322' : 'var(--text-tertiary)',
+                  }}>
+                    {record.note}
+                  </div>
+                )}
+              </div>
             )
           })}
         </div>
 
-        {/* 今日角度 */}
+        {/* 总控 */}
         <div style={{
-          marginTop: 12, borderRadius: 12, padding: '15px 17px',
-          background: 'linear-gradient(135deg, var(--primary-softer), var(--primary-soft))',
-          border: '1px solid var(--primary-soft-2)',
+          marginTop: 12, borderRadius: 12, padding: '13px 15px',
+          background: 'var(--surface)', border: '1px solid var(--border)',
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 1, color: 'var(--primary-ink)' }}>
-              今日角度 · {plan.label}
-            </div>
-            <Space size={6} wrap>
-              <Tag color="blue" style={{ marginInlineEnd: 0 }}>{DAILY_KIND_TOPIC[plan.kind]}</Tag>
-              {isArticle && city && <Tag style={{ marginInlineEnd: 0 }}>{city}</Tag>}
-              {plan.kind === 'micro' && plan.insightTopic && (
-                <Tag style={{ marginInlineEnd: 0 }}>{plan.insightTopic.category}</Tag>
-              )}
-            </Space>
-          </div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', marginTop: 8, lineHeight: 1.45 }}>
-            「{plan.angle.title}」
-          </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.75 }}>
-            {plan.angle.hint}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 13, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <Button
-              type="primary"
+              type={schedule.enabled ? 'default' : 'primary'}
               icon={<ThunderboltOutlined />}
               loading={running}
               disabled={!canRun && !running}
-              onClick={onRun}
+              onClick={onRunAll}
             >
-              {autoPublish ? '一键生成并自动发布' : '一键生成并填入发布页'}
+              {remaining.length === 0
+                ? '今日 3 条已全部发布'
+                : schedule.enabled
+                  ? `立即补发剩余 ${remaining.length} 条`
+                  : `一键发布今日 ${remaining.length} 条`}
             </Button>
             <Button
               icon={<ReloadOutlined />}
-              disabled={lock}
+              disabled={lock || attemptedAny}
               onClick={onReroll}
+              title={attemptedAny ? '今天已经生成过内容，不能再换角度' : '重新挑一组今天的角度'}
             >
-              换一个角度
+              换一组角度
             </Button>
             {!connected && (
-              <Button icon={<UserOutlined />} onClick={onOpenAccount}>
-                先登录头条号
-              </Button>
+              <Button icon={<UserOutlined />} onClick={onOpenAccount}>先登录头条号</Button>
             )}
+            <span style={{ fontSize: 10.5, color: 'var(--text-tertiary)' }}>
+              已发布 {publishedCount}/3
+            </span>
           </div>
-
-          <div style={{ fontSize: 10, color: 'var(--text-tertiary)', marginTop: 8 }}>
-            {autoPublish
-              ? '生成 → 查重 / 法律 / 事实检查 → 填入发布页 → 自动点击发布；发布后只能删除/撤回。'
-              : '生成 → 查重 / 法律 / 事实检查 → 填入发布页；最后一步始终由你手动确认。'}
+          <div style={{ fontSize: 10.5, color: 'var(--text-tertiary)', marginTop: 7, lineHeight: 1.8 }}>
+            {schedule.enabled
+              ? `定时已开启：${schedule.times.change} 记录变化、${schedule.times.experience} 生活经验、${schedule.times.micro} 微头条，到点自动发布；按钮可手动补发未完成/失败的条目。`
+              : '定时关闭时，点上面的按钮会依次生成并发布 3 条（已发布/待确认的会跳过，失败的会重试）。'}
+            {autoPublish ? '' : ' 当前未开启「自动发布」，首次点击会让你确认并开启。'}
           </div>
         </div>
 
@@ -191,7 +241,7 @@ export function DailyWorkspace({
             type="warning"
             showIcon
             message="还没有设置本地城市"
-            description="记录变化和生活经验需要使用你所在的城市。先去「本地」选一个城市，再回来一键生成。"
+            description="记录变化和生活经验需要使用你所在的城市。先去「本地」选一个城市，再回来发布。"
             action={<Button size="small" onClick={onOpenLocal}>去设置城市</Button>}
           />
         )}
@@ -202,7 +252,7 @@ export function DailyWorkspace({
             type="info"
             showIcon
             message="头条号尚未连接"
-            description="可以先预览生成效果，但填入发布页前需要先扫码登录头条号。"
+            description="发布前需要先扫码登录头条号。"
           />
         )}
 
@@ -222,7 +272,7 @@ export function DailyWorkspace({
             type="error"
             showIcon
             message={error}
-            action={prepared ? undefined : <Button size="small" onClick={onRun} loading={running}>重试</Button>}
+            action={preparedMode ? undefined : <Button size="small" onClick={onRunAll} loading={running}>继续发布</Button>}
           />
         )}
 
@@ -233,7 +283,7 @@ export function DailyWorkspace({
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>
-                <SafetyCertificateOutlined /> 发布前检查
+                <SafetyCertificateOutlined /> 最近一条的发布前检查
               </span>
               <Space size={6} wrap>
                 <Tag color={RISK_COLOR[review.plagiarism.risk]} style={{ marginInlineEnd: 0 }}>查重 {review.plagiarism.risk}</Tag>
@@ -245,63 +295,21 @@ export function DailyWorkspace({
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8, lineHeight: 1.75 }}>
               {review.summary}
             </div>
-            {review.verdict === '不建议发表' && (
-              <div style={{ fontSize: 11, color: '#cf1322', marginTop: 6 }}>
-                这篇没有填入发布页，请按检查建议修改后再重新生成。
-              </div>
-            )}
           </div>
         )}
 
-        {preview && (
-          <div style={{
-            marginTop: 12, borderRadius: 12, border: '1px solid var(--border)',
-            background: 'var(--surface)', padding: '12px 14px',
-          }}>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-              {preview.coverUrl && (
-                <img
-                  src={preview.coverUrl}
-                  alt="今日封面"
-                  style={{ width: 168, height: 130, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--border)', flexShrink: 0 }}
-                />
-              )}
-              <div style={{ flex: 1, minWidth: 220 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <Tag color="blue" style={{ marginInlineEnd: 0 }}>
-                    {preview.kind === 'micro' ? '微头条' : '本地稿'}
-                  </Tag>
-                  {typeof preview.imagesCount === 'number' && preview.imagesCount > 0 && (
-                    <Tag style={{ marginInlineEnd: 0 }}>{preview.imagesCount} 张正文配图</Tag>
-                  )}
-                </div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginTop: 7, lineHeight: 1.5 }}>
-                  {preview.title}
-                </div>
-                <div style={{
-                  fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 5, lineHeight: 1.8,
-                  display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical',
-                  overflow: 'hidden', whiteSpace: 'pre-wrap',
-                }}>
-                  {preview.excerpt}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {prepared && (
+        {preparedMode && (
           <div style={{
             marginTop: 14, borderRadius: 12, padding: '14px 16px',
             border: '1px solid var(--primary-soft-2)', background: 'var(--primary-soft)',
           }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
               <CheckCircleOutlined style={{ color: 'var(--primary)', marginRight: 6 }} />
-              {preparedKind === 'micro' ? '微头条已填入发布页' : '文章已填入发布页'}
+              {preparedMode === 'micro' ? '微头条已填入发布页' : '文章已填入发布页'}
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.8 }}>
               {autoPublish
-                ? '自动发布没有完成，内容仍保留在发布页。请切到头条窗口核对后，手动点下面的「确认发布」。'
+                ? '自动发布没有完成，内容仍保留在发布页。请切到头条窗口核对后，手动点下面的「确认发布」。确认后可以继续发布剩下的条目。'
                 : '请切到头条窗口核对标题、正文、封面、配图和话题标签。确认无误后点下面的「确认发布」，再完成一次确认，程序才会点击头条的发布按钮。'}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
@@ -321,17 +329,17 @@ export function DailyWorkspace({
           </div>
         )}
 
-        {done && !prepared && (
+        {done && !preparedMode && (
           <Alert
             style={{ marginTop: 14 }}
             type="success"
             showIcon
-            message="今天这篇已经发布"
-            description="想再写一篇就点「换一个角度」，系统会尽量避开已经用过的选题。"
+            message="今天 3 条已经全部发布"
+            description="明天会自动换一组新角度；想调整时间可以直接在上面改。"
           />
         )}
 
-        {/* 定时发布 */}
+        {/* 定时发布总开关 */}
         <div style={{
           marginTop: 14, borderRadius: 12, padding: '13px 15px',
           background: 'var(--surface)', border: '1px solid var(--border)',
@@ -340,34 +348,20 @@ export function DailyWorkspace({
             <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
               <ClockCircleOutlined /> 定时发布
             </span>
-            <Switch size="small" checked={scheduleEnabled} onChange={onScheduleEnabledChange} />
+            <Switch size="small" checked={schedule.enabled} onChange={onScheduleEnabledChange} />
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-tertiary)', lineHeight: 1.7, marginTop: 6 }}>
-            每天到点自动生成并直接提交；错过时间会在当天补发一次。需要开启「自动发布」，并且保持应用窗口打开。
+            每天按各自时间自动生成并直接提交：{schedule.times.change} 记录变化、{schedule.times.experience} 生活经验、{schedule.times.micro} 微头条。
+            错过时间会在当天补发一次；需要开启「自动发布」，并且保持应用窗口打开。
           </div>
-          {scheduleEnabled && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10 }}>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>发布时间</span>
-              <TimePicker
-                size="small"
-                value={dayjs(scheduleTime, 'HH:mm')}
-                format="HH:mm"
-                minuteStep={5}
-                onChange={(value: Dayjs | null) => {
-                  if (value) onScheduleTimeChange(value.format('HH:mm'))
-                }}
-                style={{ width: 100 }}
-              />
-            </div>
-          )}
-          {scheduleEnabled && !autoPublish && (
+          {schedule.enabled && !autoPublish && (
             <div style={{ marginTop: 8, fontSize: 11, color: '#cf1322' }}>
               自动发布已关闭，定时任务不会执行。
             </div>
           )}
-          {scheduleEnabled && autoPublish && (
+          {schedule.enabled && autoPublish && (
             <div style={{ marginTop: 8, background: '#f6ffed', borderRadius: 6, padding: '6px 10px', fontSize: 11, color: '#389e0d' }}>
-              ⏰ 每天 {scheduleTime} 自动发布；错过的当天补发
+              ⏰ 每天 {schedule.times.change} / {schedule.times.experience} / {schedule.times.micro} 自动发布；错过的当天补发
             </div>
           )}
         </div>
@@ -394,6 +388,7 @@ export function DailyWorkspace({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <Tag color="blue" style={{ marginInlineEnd: 0 }}>{record.platform}</Tag>
                     <Tag style={{ marginInlineEnd: 0 }}>{record.kind}</Tag>
+                    {record.dailyKind && <Tag style={{ marginInlineEnd: 0 }}>{kindName(record.dailyKind)}</Tag>}
                     <Tag color={PUBLISH_STATUS_COLOR[record.status]} style={{ marginInlineEnd: 0 }}>{record.status}</Tag>
                     {record.source === '定时' && <Tag color="purple" style={{ marginInlineEnd: 0 }}>定时</Tag>}
                     <span style={{ marginLeft: 'auto', fontSize: 10.5, color: 'var(--text-tertiary)' }}>
@@ -424,7 +419,8 @@ export function DailyWorkspace({
         </div>
 
         <div style={{ marginTop: 14, fontSize: 10.5, color: 'var(--text-tertiary)', lineHeight: 1.8 }}>
-          选题会按日期自动轮换，已经生成过的角度会记下来，下次尽量不重复。所有内容都要先过查重、法律和事实检查；结论为「不建议发表」时不会填入发布页。微头条没有预览步骤，发布就是直接提交上线。{autoPublish ? '自动发布只对今日一键创作生效，可随时在设置里关闭。' : ''}{scheduleEnabled ? ' 定时发布需要应用窗口保持打开，关闭窗口后不会执行。' : ''}
+          选题会按日期自动轮换，已经生成过的角度会记下来，下次尽量不重复。所有内容都要先过查重、法律和事实检查；结论为「不建议发表」的那条不会填入发布页，其余条目会继续。微头条发布就是直接提交上线。
+          {schedule.enabled ? ' 定时发布需要应用窗口保持打开，关闭窗口后不会执行。' : ''}
         </div>
       </div>
     </div>

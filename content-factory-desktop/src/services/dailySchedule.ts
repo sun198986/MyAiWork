@@ -1,18 +1,27 @@
-import { dateKey } from './dailyPlan'
+import type { DailyKind } from './dailyPlan'
+
+export interface DailyScheduleTimes {
+  change: string
+  experience: string
+  micro: string
+}
 
 export interface DailySchedule {
   enabled: boolean
-  /** 本地时间 HH:mm */
-  time: string
-  /** 最近一次「定时任务」尝试的本地日期，防止同一天重复触发 */
-  lastAttemptDate: string
+  times: DailyScheduleTimes
 }
 
-const KEY = 'cf_daily_schedule_v1'
+const KEY = 'cf_daily_schedule_v2'
+
+export const DEFAULT_DAILY_TIMES: DailyScheduleTimes = {
+  change: '20:00',
+  experience: '21:00',
+  micro: '22:00',
+}
+
 const DEFAULT_SCHEDULE: DailySchedule = {
   enabled: false,
-  time: '20:00',
-  lastAttemptDate: '',
+  times: { ...DEFAULT_DAILY_TIMES },
 }
 
 function validTime(value: unknown): value is string {
@@ -22,15 +31,19 @@ function validTime(value: unknown): value is string {
 export function readDailySchedule(): DailySchedule {
   try {
     const raw = localStorage.getItem(KEY)
-    if (!raw) return { ...DEFAULT_SCHEDULE }
+    if (!raw) return { ...DEFAULT_SCHEDULE, times: { ...DEFAULT_DAILY_TIMES } }
     const parsed = JSON.parse(raw) as Partial<DailySchedule>
+    const times: Partial<DailyScheduleTimes> = parsed.times || {}
     return {
       enabled: parsed.enabled === true,
-      time: validTime(parsed.time) ? parsed.time : DEFAULT_SCHEDULE.time,
-      lastAttemptDate: typeof parsed.lastAttemptDate === 'string' ? parsed.lastAttemptDate : '',
+      times: {
+        change: validTime(times.change) ? times.change : DEFAULT_DAILY_TIMES.change,
+        experience: validTime(times.experience) ? times.experience : DEFAULT_DAILY_TIMES.experience,
+        micro: validTime(times.micro) ? times.micro : DEFAULT_DAILY_TIMES.micro,
+      },
     }
   } catch {
-    return { ...DEFAULT_SCHEDULE }
+    return { ...DEFAULT_SCHEDULE, times: { ...DEFAULT_DAILY_TIMES } }
   }
 }
 
@@ -41,15 +54,11 @@ export function saveDailySchedule(schedule: DailySchedule) {
 }
 
 /** 到点后当天任意时间都算 due，用于「错过当天补发」 */
-export function isDailyScheduleDue(
-  schedule: DailySchedule,
-  now = new Date(),
-  autoPublish = false,
-): boolean {
-  if (!schedule.enabled || !autoPublish) return false
-  if (schedule.lastAttemptDate === dateKey(now)) return false
-  if (!validTime(schedule.time)) return false
-  const [hour, minute] = schedule.time.split(':').map(Number)
+export function isDailyKindDue(schedule: DailySchedule, kind: DailyKind, now = new Date()): boolean {
+  if (!schedule.enabled) return false
+  const time = schedule.times[kind]
+  if (!validTime(time)) return false
+  const [hour, minute] = time.split(':').map(Number)
   const due = new Date(now)
   due.setHours(hour, minute, 0, 0)
   return now.getTime() >= due.getTime()

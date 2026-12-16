@@ -338,3 +338,41 @@ export function saveDailyPlan(plan: DailyPlan) {
     localStorage.setItem(PLAN_KEY, JSON.stringify(plan))
   } catch {}
 }
+
+export interface DailyBatch {
+  dateKey: string
+  items: DailyPlan[]
+}
+
+export const DAILY_BATCH_KINDS: DailyKind[] = ['change', 'experience', 'micro']
+
+const BATCH_KEY = 'cf_daily_batch_v1'
+
+/** 每天固定三条：记录变化、生活经验、今日微头条 */
+export function pickDailyBatch(date = new Date()): DailyBatch {
+  return {
+    dateKey: dateKey(date),
+    items: DAILY_BATCH_KINDS.map(kind => pickDailyPlan(kind, date)),
+  }
+}
+
+export function readSavedDailyBatch(date = new Date()): DailyBatch | null {
+  try {
+    const raw = localStorage.getItem(BATCH_KEY)
+    if (!raw) return null
+    const batch = JSON.parse(raw) as DailyBatch
+    if (!batch || batch.dateKey !== dateKey(date) || !Array.isArray(batch.items) || batch.items.length !== 3) return null
+    const kinds = batch.items.map(item => item?.kind)
+    if (!DAILY_BATCH_KINDS.every(kind => kinds.includes(kind))) return null
+    if (!batch.items.every(item => item?.angle?.id && item.dateKey === batch.dateKey)) return null
+    return batch
+  } catch {
+    return null
+  }
+}
+
+export function saveDailyBatch(batch: DailyBatch) {
+  try {
+    localStorage.setItem(BATCH_KEY, JSON.stringify(batch))
+  } catch {}
+}
