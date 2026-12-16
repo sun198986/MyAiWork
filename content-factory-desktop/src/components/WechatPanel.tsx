@@ -871,17 +871,28 @@ ${body}
             autoSize={{ minRows: 2, maxRows: 4 }}
           />
         </Field>
-        <Field label="说话方式" hint="比如：大白话、实在话，不劝分也不劝忍。">
+        <Field label="说话方式" hint="整体语气，比如：大白话、实在话，不劝分也不劝忍。">
           <Input.TextArea
             value={profile.tone}
             onChange={event => setProfile({ ...profile, tone: event.target.value })}
             autoSize={{ minRows: 2, maxRows: 4 }}
           />
         </Field>
+        <Field
+          label="我的性格 / 日常说话"
+          hint="越具体越像你：你是直接还是委婉，爱不爱自嘲，跟熟人怎么聊天，常挂在嘴边的话。会直接影响选题和正文口吻。"
+        >
+          <Input.TextArea
+            value={profile.personality}
+            onChange={event => setProfile({ ...profile, personality: event.target.value })}
+            placeholder="比如：过日子的人，说话直，不爱绕弯子，遇到事习惯先看实际情况，偶尔自嘲；跟熟人聊天想到哪说到哪，不爱讲大道理。"
+            autoSize={{ minRows: 3, maxRows: 6 }}
+          />
+        </Field>
         <Field label="固定栏目" hint="用顿号或逗号分隔，生成选题时会按这些栏目分配。">
           <Input value={profile.columns} onChange={event => setProfile({ ...profile, columns: event.target.value })} />
         </Field>
-        <Field label="每篇目标字数" hint="建议 1500-2500 字；太长读者看不完，太短说不透。">
+        <Field label="每篇目标字数" hint="建议 1200-1800 字；聊家常不用写太长，写不透的地方宁可停住，不要用空话凑字数。">
           <InputNumber
             min={600}
             max={4000}
