@@ -1,7 +1,7 @@
 # AI 内容工厂 · 交接说明（HANDOFF）
 
 > 最后更新：2026-12-16<br>
-> 当前分支：`master`<br>
+> 当前分支：`feat/comment-assistant`<br>
 > 对应功能提交：以 `git log -1 --oneline` 为准<br>
 > 维护约定：每次功能更新后同步更新本文件并推送（见第 13 节）
 
@@ -24,8 +24,9 @@
 - **今日一键创作（默认首页）**：把「记录当地变化」「本地生活经验」「日常微头条」整合成每天打开就能用的一条流程。默认进入「今日」，按日期轮换类型和角度，点一次「一键生成并填入发布页」就完成出稿、检查、封面/配图/活动关联和填入；每次会自动避开本机最近用过的角度。默认仍由用户在应用内点「确认发布」并二次确认
 - **自动发布开关（默认关闭）**：在「设置 → 自动发布」里手动开启后，今日一键创作会在生成、检查通过并填入发布页后自动点击头条发布按钮；遇到验证码或页面异常会停下并保留发布页，让用户手动确认。该开关只影响今日一键创作，手动文章/微头条流程仍然需要「确认发布」
 - **半自动发布到头条号**：程序打开发布页并填入标题、正文、封面、配图；默认由用户在应用内点「确认发布」后，程序才代点平台发布按钮
+- **公众号模块**：按账号定位生成选题、写公众号长文、生成 900×383 首图 + 200×200 分享小图，支持复制排版、下载 HTML、保存本机草稿；个人订阅号不能认证，模块不自动群发，发布由用户在公众号后台完成
 - 启动后驻留 Windows 任务栏托盘；关闭应用窗口后服务继续在后台运行，可从托盘重新打开或退出
-- 左侧图标导航：今日（今日一键创作）、热榜（全网热榜）、灵感（选题灵感）、头条（模块内标签：头条热榜、微头条、本地投稿、账号与发布）
+- 左侧图标导航：今日（今日一键创作）、热榜（全网热榜）、灵感（选题灵感）、头条（模块内标签：头条热榜、微头条、评论助手、本地投稿、账号与发布）、公众号（选题、写稿、封面、导出）
 - 5 套主题（经典蓝 / 葡萄紫 / 薄荷绿 / 暖阳橙 / 自定义取色），在「设置 → 界面主题」即时切换并保存在本机
 
 技术栈：Vite 4 + React 18 + TypeScript + Ant Design 5；Node.js 负责本地静态服务和 API；Playwright Core + 系统 Edge 负责封面/配图渲染和头条发布。
@@ -112,7 +113,8 @@ content-factory-desktop/
 ├─ coverDesigner.js         # 主题封面生成（HTML/CSS + 无头 Edge）
 ├─ articleIllustrator.js    # 正文配图生成（小标题匹配场景 + AI/插画底图 + 叠字）
 ├─ aiImageBackground.js     # AI 写实底图（magpie 文生图，按 prompt 缓存，失败返回 null）
-├─ commentExtractor.js      # 评论助手：用无头 Edge 读取头条文章正文（只允许 toutiao.com）
+├─ wechatCover.js           # 公众号首图 900×383 + 分享小图 200×200（AI 底图/本地渐变兜底）
+├─ commentExtractor.js      # 评论助手：读取头条正文、话题帖子和评论/点赞热度（只允许 toutiao.com）
 ├─ commentChecks.js         # 评论填入前本地检查：长度、广告/联系方式、重复历史
 ├─ commentPublisher.js      # 评论半自动填入：打开帖子、写进评论框、绝不点发送
 ├─ toutiaoPublisher.js      # 头条号登录、打开发布页、填内容、传封面/配图
@@ -125,6 +127,7 @@ content-factory-desktop/
 │  │  ├─ DailyWorkspace.tsx # 今日一键创作：三类内容、角度切换、生成/检查/填入/确认/自动发布提示
 │  │  ├─ MicroPostWorkspace.tsx # 日常微头条：今日生活感悟一键流、3 条备选、编辑与发布
 │  │  ├─ CommentAssistantPanel.tsx # 评论助手：读文章/粘正文，生成草稿，检查后一键填入评论框（不发送）
+│  │  ├─ WechatPanel.tsx    # 公众号：账号定位、选题、长文、封面、排版预览、复制/导出、本机草稿
 │  │  ├─ ToutiaoAccountPanel.tsx # 头条号登录、发布进度、定时写稿
 │  │  ├─ HotTopicPanel.tsx
 │  │  ├─ TopicIdeaPanel.tsx
@@ -139,6 +142,8 @@ content-factory-desktop/
 │     ├─ cover.ts           # 封面 API 客户端
 │     ├─ articleImages.ts   # 配图 API 客户端
 │     ├─ commentDrafts.ts   # 评论助手：读取/生成/本地检查/语义检查/填入 API 客户端
+│     ├─ wechat.ts          # 公众号选题/长文生成、账号定位与提示词
+│     ├─ wechatCover.ts     # 公众号封面 API 客户端
 │     ├─ publisher.ts       # 发布 API 客户端 + Markdown 转纯文本
 │     ├─ localFeed.ts       # 头条本地频道
 │     ├─ localActivity.ts   # 「用心记录，从你的城市开始」活动任务与话题
@@ -158,7 +163,9 @@ content-factory-desktop/
 | `GET /api/cover/file/<name>` | 读取封面 PNG |
 | `POST /api/article-images/generate` | 生成正文配图（优先 AI 写实底图，失败自动回退本地插画） |
 | `GET /api/article-images/file/<name>` | 读取配图 PNG |
-| `POST /api/comment/extract` | 读取头条文章正文，供评论助手使用；只接受 `toutiao.com` 链接 |
+| `POST /api/wechat-cover/generate` | 生成公众号首图 900×383 + 分享小图 200×200 |
+| `GET /api/wechat-cover/file/<name>` | 读取公众号封面 PNG |
+| `POST /api/comment/extract` | 读取头条正文/话题帖子，并补每条帖子的评论数、点赞数和热度；只接受 `toutiao.com` 链接 |
 | `GET /api/comment/last` | 返回最近一次读取的评论链接，前端打开评论助手时自动预填 |
 | `POST /api/comment/check` | 填入前本地检查：长度、联系方式/广告词、重复历史；不联网 |
 | `POST /api/comment/prepare` | 打开单条帖子并只填入评论框，**不点发送**；拦截项返回 409 |
@@ -184,6 +191,7 @@ content-factory-desktop/
 ├─ covers\                 # 主题封面 PNG
 ├─ article-images\         # 正文配图 PNG
 │  └─ ai-backgrounds\      # AI 写实底图缓存（按 prompt 哈希，删除后会重新调用生图模型）
+├─ wechat-covers\          # 公众号首图/分享小图 PNG
 ├─ toutiao-session.json    # 头条号登录态（敏感，仅本机）
 ├─ comment-history.json    # 已填入过的评论（仅本机，用于重复检查）
 ├─ last-publish.png        # 最近一次文章发布页截图
@@ -240,6 +248,8 @@ content-factory-desktop/
 - 入口：头条模块 → 「评论助手」标签
 - 输入：头条文章链接（用无头 Edge 读取正文）或直接粘贴正文；链接只允许 `toutiao.com`，视频页/抓取失败时提示直接粘贴
 - 话题聚合页（如「你问我答」的 `m.toutiao.com/is/...` 短链）：从页面 `.thread` 的 React props 读取每条帖子的 `thread_id`、作者、正文和 `https://www.toutiao.com/w/<id>/` 原帖链接，按活动话题过滤后列出来，用户点选一条再生成
+- 热度筛选：话题页的帖子会再打开一次详情页，从 `.detail-interaction-comment span` 读评论数、`.detail-like span` 读点赞数；热度 = 评论数 × 3 + 点赞数，按热度降序排列。详情页 4 并发读取，图片/视频/字体不加载，单次约 10-20 秒；热度结果在内存缓存 5 分钟，重复读取会快一些
+- 只看提问：按问号、疑问词和长度粗略判断 `isQuestion`，前端默认只显示提问，隐藏「来了」「[赞]」这类非提问内容；没有热度数据时按提问质量分（`questionScore`）排序
 - 输出：每次 3 条评论草稿，可编辑、单条复制、**一键填入评论框（只填不发送）**
 - 半自动填入：`commentPublisher.js` 复用 `toutiao-session.json`，用有头 Edge 打开单条帖子 `https://www.toutiao.com/w/<id>/`，定位 `.comment-textarea` 后 `fill`，**不按 Enter、不点发送**；登录失效、验证码、找不到评论框都会停下并提示
 - 填入前检查：
@@ -248,6 +258,19 @@ content-factory-desktop/
   - 拦截项（联系方式、链接、同帖重复）服务端始终拒绝，即使前端传 `confirm` 也不能填入；提醒项需要用户点「仍然填入」再继续
 - 口吻：大白话、实在话，扣住文章里的具体细节；不喊口号、不上价值、不编经历、不冒充当事人；提示词在 `commentDrafts.ts` 的 `SYSTEM_PROMPT`
 - 定位：帮用户把评论写得像自己说的，不替用户批量刷任务；每天先做 3 条优质评论，6/12/20 条不建议用脚本硬刷
+
+### 公众号
+
+- 文件：`src/components/WechatPanel.tsx`、`src/services/wechat.ts`、`src/services/wechatCover.ts`、`wechatCover.js`
+- 入口：左侧导航「公众号」；页面分左右两栏，左边账号定位/选题池/本机草稿，右边写稿、封面、预览和导出
+- 账号定位：公众号名称、定位、目标读者、说话方式、固定栏目、每篇目标字数，保存在 localStorage `cf_wechat_profile`
+- 选题：按账号定位生成 6-8 个具体选题，输出栏目、文章类型、角度、开头钩子和推荐理由；可贴近期热点/读者问题作为参考，也可点「借热榜」拉头条+微博热榜后让模型只借题、不硬蹭
+- 写稿：按选题生成 1500-2500 字公众号长文，输出标题、40-80 字摘要和 Markdown 正文；提示词要求开头进具体场景、3-5 个小标题、短段落、不编造“我朋友/我同事”的完整故事、不喊口号、不强行升华
+- 封面：`wechatCover.js` 用无头 Edge 渲染两张图——首图 900×383（2 倍输出 1800×766）、分享小图 200×200（3 倍输出 600×600）；底图优先走本地 magpie 文生图（新增 `couple`、`home` 场景），失败回退本地渐变；AI 底图成功时标注「AI 生成示意图 · 非实景照片」，回退时标注「本地模板封面 · 非实景照片」
+- 排版：正文预览使用内联样式的 Markdown 渲染；「复制排版」通过 Clipboard API 写入 `text/html`，可直接粘贴进公众号编辑器；「下载 HTML」导出可在浏览器打开后全选复制的文件
+- 导出/草稿：支持复制 Markdown、下载首图/小图、保存本机草稿；草稿存在 localStorage `cf_wechat_drafts`，最多 20 篇
+- 发布边界：个人订阅号不能微信认证，官方草稿/发布 API 不可用；模块**不自动群发**，只提供「打开公众号后台」链接，标题、正文、封面上传和最后一步群发都由用户手动完成
+- 发布前检查：复用 `reviewArticle` 的查重/法律/事实预检；AI 不可用时自动降级为本地规则预检
 
 ---
 
@@ -412,12 +435,19 @@ content-factory-desktop/
 
 24. **评论填入依赖头条帖子页 DOM**
    评论填入只支持单条微头条 `https://www.toutiao.com/w/<id>/`，不支持文章页、视频页和话题聚合页。当前评论框是 `.comment-textarea`（contenteditable DIV），外层 `.ttp-comment-input`；代码按 `.ttp-comment-input .comment-textarea` → `.comment-textarea` → `[contenteditable="true"]` 逐级查找可见元素。头条改版后如果找不到评论框，先检查这几个选择器和 `.ttp-comment-block`。填入用 Playwright `fill`，已验证不会触发发送；页面弹窗遮挡导致点击失败时，会提示手动复制。登录态复用头条号扫码 session，`www.toutiao.com` 登录失效时需重新扫码。
+   热度读取依赖同一个帖子页的 `.detail-side-interaction`：`.detail-like span` 是点赞数，`.detail-interaction-comment span` 是评论数。改版后如果所有帖子热度都是 0，先检查这两个选择器；话题页本身不返回单帖热度，必须逐条打开详情页。
+   头条的「评论」按钮由 React 状态控制，单纯 `locator.fill()` 只改 DOM，按钮会一直是灰的。填入后必须在末尾输入一个空格再退格，触发真实输入事件，按钮才会变亮；代码随后检查 `.submit-btn` 是否还有 `disable` 类，若仍是灰的就在返回里带 `submitEnabled: false`，提示登录状态或账号评论权限有问题。整个过程不按 Enter、不点发送。
 
 25. **豆包工作插件 0.1.27 的已知 Bug（已在本地补丁）**
    该插件 `doubao.mjs` 中 `LEVELS = ["低","中","高","极高","最高"]` 缺少 `"自动"`，而生图路径 `draw()` 会以 `model: "auto"` 调用，推理强度校验始终读不到 `"自动"`，最终报 `豆包设置推理强度失败：推理强度 stayed` 并返回 502。本地已把 `"自动"` 加进 `LEVELS`，补丁文件位于：
    - `~/.config/magpie/plugins/node_modules/@magpie-community/opencode-doubao-work-auth/doubao.mjs`
    - `~/.cache/magpie/bun/install-cache/.../doubao.mjs`（同版本缓存，已同步）
    每处均留有 `doubao.mjs.bak` 备份。修改后需结束 `magpie-bun.exe`（magpie 会按需重启插件宿主，不要结束 `magpie.exe` 网关），首次调用可能提示「豆包没有登录」，等桌面端恢复会话后重试即可。插件升级/重装后若 502 复发，先检查 `LEVELS` 是否又被覆盖。
+
+26. **公众号模块只做到「生成 + 排版 + 导出」，不自动发布**
+   个人订阅号不能微信认证，官方「草稿箱/发布」接口只对认证的订阅号和服务号开放，所以本模块没有自动群发能力。`WechatPanel` 只调用本地 LLM 和 `/api/wechat-cover/*`，不会登录公众号后台、不会点群发；「复制排版」依赖浏览器 Clipboard API，Edge 拒绝剪贴板权限时改用「下载 HTML」。
+   公众号封面尺寸按微信后台建议：首图 900×383，分享小图 200×200；实际输出 2 倍/3 倍图，上传后由微信压缩。AI 底图复用 `aiImageBackground.js` 缓存，新增 `couple`/`home` 场景；如果封面主体和文章不搭，先在 `wechatCover.js` 的 `pickWechatScene()` 调整关键词，或临时设 `CF_AI_COVER=0` 用本地渐变。
+   账号定位和本机草稿只存在浏览器 localStorage（`cf_wechat_profile`、`cf_wechat_drafts`），换电脑不会同步；不要把公众号密码、Cookie、AppSecret 写进仓库。
 
 ---
 
@@ -445,7 +475,9 @@ content-factory-desktop/
 - 微头条一键流程：生成 → 查重 → 法律/事实检查 → 填入发布页一次完成，检查不通过会停在编辑区
 - 微头条发布前检查：AI 查重（文本特征）+ 法律风险 + 事实风险，AI 不可用时本地规则兜底；不通过则不能填入发布页
 - 微头条半自动发布：自动填入头条微头条发布页，应用内二次确认后才提交；支持文章/微头条发布窗口模式隔离
-- 评论助手：粘贴头条文章链接或正文，按「大白话、实在话」口吻生成 3 条评论草稿，可编辑、复制；「你问我答」话题页会列出多条帖子供选择；可一键填入评论框，填入前做长度/广告词/重复/跑题检查，**只填入、不发送**
+- 评论助手：粘贴头条文章链接或正文，按「大白话、实在话」口吻生成 3 条评论草稿，可编辑、复制；「你问我答」话题页会按评论/点赞热度排序，并可只看提问；可一键填入评论框，填入前做长度/广告词/重复/跑题检查，**只填入、不发送**
+- 公众号模块：按账号定位生成具体选题，写 1500-2500 字公众号长文，生成 900×383 首图和 200×200 分享小图；支持发布前检查、复制排版、复制 Markdown、下载 HTML、下载封面、保存本机草稿
+- 公众号发布边界：个人订阅号不能认证，模块不自动群发；只提供「打开公众号后台」入口，标题、正文、封面上传和最终群发由用户手动完成
 - 今日一键创作（默认首页）：记录当地变化 / 本地生活经验 / 今日微头条三类内容，按日期轮换类型和角度，一次点击完成生成、检查、封面配图、活动关联和填入发布页
 - 今日角度去重：本机记录用过的角度，自动避开最近发布过的选题，也可手动「换一个角度」
 - 今日流程默认受发布确认约束：填好后显示预览，只有应用内「确认发布」+ 二次确认才提交，「放弃本次」会关闭发布窗口

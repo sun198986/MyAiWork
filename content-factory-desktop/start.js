@@ -457,6 +457,71 @@ function startServer() {
       return;
     }
 
+    // ── 公众号封面 ──
+    if (reqUrl.startsWith('/api/wechat-cover/file/')) {
+      let name;
+      try {
+        name = decodeURIComponent(reqUrl.split('?')[0].replace('/api/wechat-cover/file/', ''));
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '文件名不合法' }));
+        return;
+      }
+      if (!/^[a-zA-Z0-9._-]+$/.test(name)) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '文件名不合法' }));
+        return;
+      }
+      let coversDir;
+      try {
+        coversDir = require('./wechatCover').WECHAT_COVERS_DIR;
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: err.message || '公众号封面模块加载失败' }));
+        return;
+      }
+      fs.readFile(path.join(coversDir, name), (err, data) => {
+        if (err) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: '封面不存在' }));
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=86400',
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end(data);
+      });
+      return;
+    }
+
+    if (reqUrl.split('?')[0] === '/api/wechat-cover/generate' && req.method === 'POST') {
+      readJsonBody(req)
+        .then((body) => {
+          const title = String(body.title || '').trim().slice(0, 80);
+          if (!title) throw new Error('标题为空');
+          const allowed = ['auto', 'news', 'tech', 'life', 'ent'];
+          const template = allowed.includes(body.template) ? body.template : 'auto';
+          return require('./wechatCover').generateWechatCover({
+            title,
+            digest: String(body.digest || '').trim().slice(0, 200),
+            profileName: String(body.profileName || '').trim().slice(0, 40),
+            column: String(body.column || '').trim().slice(0, 20),
+            template,
+          });
+        })
+        .then((result) => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ error: err.message || '公众号封面生成失败' }));
+        });
+      return;
+    }
+
     // ── 评论助手：最近一次读取的链接 ──
     if (reqUrl.split('?')[0] === '/api/comment/last' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });

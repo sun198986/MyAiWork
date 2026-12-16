@@ -213,6 +213,33 @@ html, body, #root {
   text-decoration: none;
 }
 
+/* ══════ 公众号选题 ══════ */
+.wechat-topic {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 10px 11px;
+  cursor: pointer;
+  transition: border-color .18s, background .18s, box-shadow .18s;
+}
+
+.wechat-topic:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: var(--surface-soft);
+}
+
+.wechat-topic.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.wechat-paper {
+  box-shadow: 0 8px 28px rgba(16, 24, 40, 0.06);
+}
+
 /* ══════ Ant Design 微调 ══════ */
 .ant-layout-sider {
   box-shadow: 2px 0 8px rgba(0, 0, 0, 0.04);
