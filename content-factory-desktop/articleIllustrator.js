@@ -978,6 +978,63 @@ function familySceneSvg() {
   return sceneWrap('fm', inner, { sky: SCENE_SKY.night, moonX: 700, moonY: 150, moonR: 0 })
 }
 
+/** 社区医院 / 门诊：夜间亮灯的诊室、药房取药窗口和候诊的人 */
+function clinicSceneSvg() {
+  const inner = `
+  ${distantSkyline('#081726', '.8')}
+  <g>
+    <rect x="190" y="200" width="820" height="380" fill="#13293a"/>
+    <rect x="190" y="200" width="820" height="18" fill="#1d3d52"/>
+    <rect x="238" y="248" width="252" height="152" rx="4" fill="#08131f"/>
+    <g fill="#f6b76a">
+      <rect x="256" y="268" width="60" height="44" opacity=".7"/>
+      <rect x="330" y="268" width="60" height="44" opacity=".4"/>
+      <rect x="404" y="268" width="60" height="44" opacity=".65"/>
+      <rect x="256" y="330" width="60" height="44" opacity=".35"/>
+      <rect x="330" y="330" width="60" height="44" opacity=".75"/>
+      <rect x="404" y="330" width="60" height="44" opacity=".5"/>
+    </g>
+    <g fill="#0a1724" opacity=".8">
+      <rect x="268" y="360" width="72" height="10" rx="4"/>
+      <rect x="354" y="360" width="72" height="10" rx="4"/>
+    </g>
+    <rect x="548" y="248" width="200" height="152" rx="4" fill="#0a1826"/>
+    <g fill="#f6b76a" opacity=".55">
+      <rect x="568" y="270" width="52" height="46"/>
+      <rect x="636" y="270" width="52" height="46"/>
+      <rect x="568" y="330" width="52" height="46"/>
+      <rect x="636" y="330" width="52" height="46"/>
+    </g>
+    <path d="M548 326h200" stroke="#2b465a" stroke-width="6"/>
+    <rect x="500" y="400" width="190" height="180" fill="#07121e"/>
+    <rect x="476" y="386" width="238" height="16" rx="4" fill="#24475e"/>
+    <rect x="540" y="420" width="110" height="160" fill="#f6b76a" opacity=".14"/>
+    <path d="M595 420v160M540 500h110" stroke="#0a1826" stroke-width="5"/>
+    <rect x="760" y="420" width="190" height="160" fill="#0a1826"/>
+    <g fill="#f6b76a" opacity=".5">
+      <rect x="780" y="440" width="150" height="8" rx="4"/>
+      <rect x="780" y="466" width="150" height="8" rx="4"/>
+      <rect x="780" y="492" width="110" height="8" rx="4"/>
+    </g>
+    <g transform="translate(900 250)">
+      <rect x="-34" y="-12" width="68" height="24" rx="5" fill="#36c98a"/>
+      <rect x="-12" y="-34" width="24" height="68" rx="5" fill="#36c98a"/>
+    </g>
+    <circle cx="900" cy="250" r="72" fill="#36c98a" opacity=".12"/>
+  </g>
+  <rect y="580" width="1200" height="95" fill="#050b12"/>
+  <g stroke="#0d1b28" stroke-width="3" opacity=".8"><path d="M0 620H1200M0 652H1200"/></g>
+  <g stroke="#ffcf8a" stroke-width="5" fill="none">
+    <path d="M420 580V470M398 470h44M404 436h32"/>
+    <path d="M1040 580V470M1018 470h44M1024 436h32"/>
+  </g>
+  <circle cx="420" cy="434" r="13" fill="#ffcf8a" opacity=".85"/>
+  <circle cx="1040" cy="434" r="13" fill="#ffcf8a" opacity=".85"/>
+  ${peopleSilhouette([[470, 600], [560, 606, .95], [770, 602, 1.05], [1080, 604, .9]])}
+  <g stroke="#15304a" stroke-width="2" opacity=".4"><path d="M0 634H1200M0 660H1200"/></g>`
+  return sceneWrap('cl', inner, { sky: SCENE_SKY.night, moonX: 1030, moonY: 122, moonR: 0 })
+}
+
 /** 公园：树、长椅、散步的人 */
 function parkSceneSvg() {
   const inner = `
@@ -1193,6 +1250,12 @@ const SCENE_RULES = [
     render: () => kitchenSceneSvg(),
   },
   {
+    id: 'clinic',
+    label: '社区医院',
+    keywords: ['社区医院', '社区卫生', '卫生服务中心', '延时门诊', '门诊', '配药', '药房', '挂号', '诊室', '医生', '护士', '看病', '就医', '三甲', '医院', '卫生院', '体检', '疫苗'],
+    render: () => clinicSceneSvg(),
+  },
+  {
     id: 'family',
     label: '家里饭桌',
     keywords: ['爸妈', '父母', '家人', '老家', '饭桌', '年夜饭', '团圆', '孩子', '老人', '亲戚', '一家人'],
@@ -1287,21 +1350,37 @@ function templateDeco(template, city) {
   return `<div class="news-block"></div><div class="news-line"></div><div class="quote">“</div><div class="grid"></div>`;
 }
 
-function buildCardHtml({ heading, summary, index, total, template, city, scene }) {
+function buildCardHtml({ heading, summary, index, total, template, city, scene, aiBackground }) {
   const p = PALETTE[template] || PALETTE.news;
   const displayHeading = shortText(heading || '文章要点', 34);
   const size = headingSize(displayHeading);
   const displaySummary = trimSummary(summary, 128);
   const sceneSvg = scene ? scene.svg : '';
-  const isScene = Boolean(sceneSvg);
-  const kicker = isScene
-    ? (city ? `${city} · 城市观察 · 原创插画` : '生活观察 · 原创插画')
-    : (city ? `头条本地 · ${city}` : `${p.brand} · 文章配图`);
+  const isAi = Boolean(aiBackground);
+  const isScene = !isAi && Boolean(sceneSvg);
+  const isVisual = isAi || isScene;
+  const kicker = isAi
+    ? (city ? `${city} · 城市观察 · AI 配图` : `${p.brand} · AI 配图`)
+    : isScene
+      ? (city ? `${city} · 城市观察 · 原创插画` : '生活观察 · 原创插画')
+      : (city ? `头条本地 · ${city}` : `${p.brand} · 文章配图`);
   const tag = city ? `#${city}身边事#` : p.tagText;
   const indexLabel = `${String(index).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
-  const headingMax = isScene ? 700 : 1000;
-  const summaryMax = isScene ? 600 : 920;
-  const titleSize = isScene ? Math.min(size, 62) : size;
+  const headingMax = isVisual ? 700 : 1000;
+  const summaryMax = isVisual ? 600 : 920;
+  const titleSize = isVisual ? Math.min(size, 62) : size;
+  const badge = isAi
+    ? (scene && scene.label ? `${scene.label} · AI 生成图` : 'AI 生成图')
+    : (isScene ? `${scene.label} · 原创插画` : '');
+  const note = isAi
+    ? 'AI 生成示意图 · 非实景照片'
+    : (isScene ? '原创矢量插画 · 非实景照片' : '');
+  const brand = isAi
+    ? 'AI 内容工厂 · AI 配图'
+    : (isScene ? 'AI 内容工厂 · 内容插画' : 'AI 内容工厂 · 配图');
+  const visualDeco = isAi
+    ? `<img class="ai-bg" src="${aiBackground}" alt="">`
+    : (sceneSvg || templateDeco(template, city));
 
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><style>
@@ -1325,6 +1404,12 @@ function buildCardHtml({ heading, summary, index, total, template, city, scene }
   .summary{font-size:23px;line-height:1.72;color:rgba(255,255,255,.78);max-width:${summaryMax}px;
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .city-scene{position:absolute;inset:0;width:100%;height:100%}
+  .ai-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .ai-scrim{position:absolute;inset:0;z-index:2;background:
+    linear-gradient(180deg,rgba(4,9,16,.18) 0%,rgba(4,9,16,.02) 34%,rgba(4,9,16,.5) 100%),
+    linear-gradient(90deg,rgba(4,9,16,.7) 0%,rgba(4,9,16,.52) 34%,rgba(4,9,16,.18) 62%,rgba(4,9,16,.03) 86%,rgba(4,9,16,0) 100%)}
+  .ai-scrim::before{content:"";position:absolute;inset:0;
+    background:radial-gradient(ellipse 40% 24% at 0% 0%,rgba(4,9,16,.98) 0%,rgba(4,9,16,.95) 55%,rgba(4,9,16,.62) 78%,rgba(4,9,16,0) 100%)}
   .scene-scrim{position:absolute;inset:0;z-index:2;background:
     linear-gradient(180deg,rgba(4,9,16,.16) 0%,rgba(4,9,16,0) 28%,rgba(4,9,16,.34) 100%),
     linear-gradient(90deg,rgba(4,9,16,.96) 0%,rgba(4,9,16,.9) 38%,rgba(4,9,16,.66) 62%,rgba(4,9,16,.22) 84%,rgba(4,9,16,0) 100%)}
@@ -1333,6 +1418,8 @@ function buildCardHtml({ heading, summary, index, total, template, city, scene }
     border-radius:999px;padding:6px 13px;backdrop-filter:blur(4px)}
   .scene-note{position:absolute;right:56px;bottom:76px;z-index:4;font-size:11px;letter-spacing:1px;color:rgba(255,255,255,.5)}
   .scene-mode h1{text-wrap:wrap}
+  .scene-mode .summary{text-shadow:0 2px 16px rgba(0,0,0,.72)}
+  .scene-mode .kicker,.scene-mode .index,.scene-mode .bottom{text-shadow:0 1px 12px rgba(0,0,0,.55)}
   .scene-mode .tag{background:rgba(255,176,32,.16);border-color:rgba(255,176,32,.5);color:#ffe0a3}
   .bottom{display:flex;align-items:center;justify-content:space-between}
   .tag{font-size:17px;font-weight:700;letter-spacing:1px;padding:7px 16px;border-radius:999px;
@@ -1355,15 +1442,15 @@ function buildCardHtml({ heading, summary, index, total, template, city, scene }
   .star-mark{position:absolute;right:84px;top:130px;font-size:200px;line-height:1;color:rgba(255,255,255,.07)}
 </style></head>
 <body><div class="card">
-  <div class="bg"></div><div class="deco">${sceneSvg || templateDeco(template, city)}</div>
-  ${sceneSvg ? '<div class="scene-scrim"></div>' : ''}
+  <div class="bg"></div><div class="deco">${visualDeco}</div>
+  ${isVisual ? `<div class="${isAi ? 'ai-scrim' : 'scene-scrim'}"></div>` : ''}
   <div class="ghost">${String(index).padStart(2, '0')}</div>
-  <div class="content${isScene ? ' scene-mode' : ''}">
+  <div class="content${isVisual ? ' scene-mode' : ''}">
     <div class="top"><div class="kicker"><span class="bar"></span>${escapeHtml(kicker)}</div><div class="index">${indexLabel}</div></div>
-    ${isScene ? `<div class="scene-badge">${escapeHtml(scene.label)} · 原创插画</div>` : ''}
+    ${badge ? `<div class="scene-badge">${escapeHtml(badge)}</div>` : ''}
     <div class="main"><h1>${escapeHtml(displayHeading)}</h1><div class="rule"></div><p class="summary">${escapeHtml(displaySummary)}</p></div>
-    ${isScene ? '<div class="scene-note">原创矢量插画 · 非实景照片</div>' : ''}
-    <div class="bottom"><div class="tag">${escapeHtml(tag)}</div><div class="brand">${isScene ? 'AI 内容工厂 · 内容插画' : 'AI 内容工厂 · 配图'}</div></div>
+    ${note ? `<div class="scene-note">${escapeHtml(note)}</div>` : ''}
+    <div class="bottom"><div class="tag">${escapeHtml(tag)}</div><div class="brand">${escapeHtml(brand)}</div></div>
   </div>
 </div></body></html>`;
 }
@@ -1389,6 +1476,33 @@ async function generateArticleImages({ title, content, template, city, style }) 
     ? meaningfulHeadings
     : (headingCandidates.length >= 2 ? headingCandidates : candidates);
   const picked = pickCandidates(pool, 3);
+  const usedScenes = new Map();
+  const plan = picked.map((item) => ({
+    item,
+    scene: pickSceneFor(item, city || '', usedScenes),
+    aiBackground: '',
+  }));
+
+  // 先并发生成 AI 写实底图；未登录 / 网关不可用 / 超时都会单张回退到 SVG 插画
+  let aiBackgrounds = null;
+  try {
+    aiBackgrounds = require('./aiImageBackground');
+  } catch (err) {
+    console.warn('[配图] AI 底图模块加载失败，使用本地插画:', err?.message || err);
+  }
+  if (aiBackgrounds && aiBackgrounds.isAiImageEnabled()) {
+    await Promise.all(plan.map(async (entry) => {
+      const bg = await aiBackgrounds.getAiBackground({
+        sceneId: entry.scene?.id || '',
+        sceneLabel: entry.scene?.label || '',
+        template: resolved,
+        city: city || '',
+        heading: entry.item.heading || '',
+      });
+      entry.aiBackground = bg?.dataUri || '';
+    }));
+  }
+
   const { chromium } = require('playwright-core');
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
@@ -1397,18 +1511,17 @@ async function generateArticleImages({ title, content, template, city, style }) 
       deviceScaleFactor: IMAGE_SCALE,
     });
     const images = [];
-    const usedScenes = new Map();
-    for (let i = 0; i < picked.length; i++) {
-      const item = picked[i];
-      const scene = pickSceneFor(item, city || '', usedScenes);
+    for (let i = 0; i < plan.length; i++) {
+      const { item, scene, aiBackground } = plan[i];
       const html = buildCardHtml({
         heading: item.heading,
         summary: item.summary,
         index: i + 1,
-        total: picked.length,
+        total: plan.length,
         template: resolved,
         city: city || '',
         scene,
+        aiBackground,
       });
       await page.setContent(html, { waitUntil: 'load' });
       await page.waitForTimeout(200);
@@ -1422,9 +1535,12 @@ async function generateArticleImages({ title, content, template, city, style }) 
         anchorType: item.anchorType,
         heading: item.heading,
         summary: trimSummary(item.summary, 80),
-        caption: scene
-          ? shortText(`${item.heading}（原创插画，非实景照片）`, 58)
-          : shortText(item.heading, 46),
+        caption: aiBackground
+          ? shortText(`${item.heading}（AI 生成示意图，非实景照片）`, 58)
+          : scene
+            ? shortText(`${item.heading}（原创插画，非实景照片）`, 58)
+            : shortText(item.heading, 46),
+        imageSource: aiBackground ? 'ai' : (scene ? 'svg' : 'template'),
         index: i + 1,
         template: resolved,
         width: IMAGE_WIDTH * IMAGE_SCALE,

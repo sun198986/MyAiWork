@@ -418,7 +418,7 @@ export function ArticlePanel({
               )}
             </Space>
             <div style={{ fontSize: 11, color: '#bbb', marginTop: 8 }}>
-              换模板后点「重新生成」切换风格；下载后可手动用于其他平台。
+              封面会按标题匹配 AI 写实底图，失败时回退本地插画；换模板后点「重新生成」切换风格，下载后可手动用于其他平台。
             </div>
           </div>
         </div>
@@ -438,7 +438,7 @@ export function ArticlePanel({
           </Tag>
         </div>
         <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4, lineHeight: 1.7 }}>
-          按文章小标题自动生成 2–3 张编辑卡片，发布时会插入到对应段落之后；配图为本地生成，不依赖外部图库。
+          按文章小标题自动生成 2–3 张编辑卡片，发布时会插入到对应段落之后；配图优先用本地 AI 生成写实底图并叠加标题（首次约 1 分钟，之后复用缓存），失败时回退本地插画，不抓取外部图库。
         </div>
 
         {(images.length > 0 || imagesLoading) && (
