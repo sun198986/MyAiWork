@@ -248,15 +248,13 @@ function buildHtml({ title, kicker, tag, template, city, style, aiBackground, sc
     : '';
   const isScene = Boolean(sceneSvg);
   const displayKicker = isAi
-    ? (city ? `${city} · 城市观察 · AI 配图` : 'AI 配图')
-    : isScene ? '上海 · 城市观察 · 原创插画' : kicker;
-  const brand = isAi
-    ? 'AI 内容工厂 · AI 配图'
-    : isScene ? '上海地标 · 原创插画' : (city ? '城市观察' : BRAND[template]);
+    ? (city ? `${city} · 城市观察` : (kicker || '城市观察'))
+    : isScene ? '上海 · 城市观察' : kicker;
+  const brand = isAi || isScene ? '' : (city ? '城市观察' : BRAND[template]);
   const badge = isAi
-    ? (sceneLabel ? `${sceneLabel} · AI 生成图` : 'AI 生成图')
-    : '上海地标 · 原创插画';
-  const note = isAi ? 'AI 生成示意图 · 非实景照片' : '原创矢量插画 · 非实景照片';
+    ? (sceneLabel || '')
+    : (isScene ? '上海地标' : '');
+  const note = '';
   const deco = isAi
     ? `<img class="ai-bg" src="${aiBackground}" alt="">`
     : (sceneSvg || templateDeco(template, city));
@@ -321,13 +319,13 @@ function buildHtml({ title, kicker, tag, template, city, style, aiBackground, sc
 <body><div class="cover tpl-${template}${(isAi || isScene) ? ' cover-scene-mode' : ''}">
   <div class="bg"></div><div class="deco">${deco}</div>
   ${isAi
-    ? `<div class="ai-scrim"></div><div class="scene-badge">${escapeHtml(badge)}</div>`
-    : isScene ? '<div class="scene-scrim"></div><div class="scene-badge">上海地标 · 原创插画</div>' : ''}
+    ? `<div class="ai-scrim"></div>${badge ? `<div class="scene-badge">${escapeHtml(badge)}</div>` : ''}`
+    : isScene ? '<div class="scene-scrim"></div><div class="scene-badge">上海地标</div>' : ''}
   <div class="content">
     <div class="kicker"><span class="bar"></span>${escapeHtml(displayKicker)}</div>
     <div class="headline-wrap"><h1>${titleHtml}</h1><div class="rule"></div></div>
-    ${(isAi || isScene) ? `<div class="scene-note">${escapeHtml(note)}</div>` : ''}
-    <div class="bottom"><div class="tag">${escapeHtml(tag)}</div><div class="brand">${brand}</div></div>
+    ${note ? `<div class="scene-note">${escapeHtml(note)}</div>` : ''}
+    <div class="bottom"><div class="tag">${escapeHtml(tag)}</div>${brand ? `<div class="brand">${escapeHtml(brand)}</div>` : ''}</div>
   </div>
 </div></body></html>`;
 }

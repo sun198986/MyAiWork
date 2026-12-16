@@ -100,7 +100,7 @@ function backgroundStyle(template) {
 }
 
 function buildWideHtml({ title, digest, profileName, column, template, aiBackground }) {
-  const sourceNote = aiBackground ? 'AI 生成示意图 · 非实景照片' : '本地模板封面 · 非实景照片';
+  const sourceNote = aiBackground ? '' : '本地模板封面 · 非实景照片';
   return `<!doctype html><html><head><meta charset="utf-8"><style>
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{width:${WIDE_WIDTH}px;height:${WIDE_HEIGHT}px;margin:0;overflow:hidden;background:#0b0c0f;
@@ -141,12 +141,12 @@ function buildWideHtml({ title, digest, profileName, column, template, aiBackgro
         <div class="column">${escapeHtml(column || '关系观察')}</div>
       </div>
     </div>
-    <div class="note">${sourceNote}</div>
+    ${sourceNote ? `<div class="note">${sourceNote}</div>` : ''}
   </div></body></html>`;
 }
 
 function buildSquareHtml({ title, profileName, template, aiBackground }) {
-  const sourceNote = aiBackground ? 'AI 示意图' : '模板封面';
+  const sourceNote = aiBackground ? '' : '模板封面';
   return `<!doctype html><html><head><meta charset="utf-8"><style>
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{width:${SQUARE_SIZE}px;height:${SQUARE_SIZE}px;margin:0;overflow:hidden;background:#0b0c0f;
@@ -172,7 +172,7 @@ function buildSquareHtml({ title, profileName, template, aiBackground }) {
     <div class="content">
       <div><div class="brand">${escapeHtml(profileName || '公众号')}</div><div class="rule"></div></div>
       <h1>${escapeHtml(shortText(title, 30))}</h1>
-      <div class="foot"><span>${escapeHtml(shortText(profileName || '', 10))}</span><span class="ai">${sourceNote}</span></div>
+      <div class="foot"><span>${escapeHtml(shortText(profileName || '', 10))}</span>${sourceNote ? `<span class="ai">${sourceNote}</span>` : ''}</div>
     </div>
   </div></body></html>`;
 }

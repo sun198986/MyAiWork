@@ -100,7 +100,8 @@ function buildBackgroundPrompt({ sceneId, sceneLabel, template, city, heading })
 }
 
 function cacheKey(prompt, size = SIZE) {
-  return sha1(`${MODEL}|${size}|${prompt}`).slice(0, 24);
+  // nowm：关闭水印后换新缓存，避免继续复用带「AI生成」角标的旧底图
+  return sha1(`${MODEL}|${size}|nowm|${prompt}`).slice(0, 24);
 }
 
 function detectImage(buffer) {
@@ -164,6 +165,8 @@ async function requestImage(prompt, size = SIZE) {
       prompt,
       n: 1,
       size,
+      // 关闭百炼生图自带的「AI 生成」角标水印
+      watermark: false,
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });

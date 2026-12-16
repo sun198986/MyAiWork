@@ -1361,24 +1361,18 @@ function buildCardHtml({ heading, summary, index, total, template, city, scene, 
   const isScene = !isAi && Boolean(sceneSvg);
   const isVisual = isAi || isScene;
   const kicker = isAi
-    ? (city ? `${city} · 城市观察 · AI 配图` : `${p.brand} · AI 配图`)
+    ? (city ? `${city} · 城市观察` : p.brand)
     : isScene
-      ? (city ? `${city} · 城市观察 · 原创插画` : '生活观察 · 原创插画')
+      ? (city ? `${city} · 城市观察` : '生活观察')
       : (city ? `头条本地 · ${city}` : `${p.brand} · 文章配图`);
   const tag = city ? `#${city}身边事#` : p.tagText;
   const indexLabel = `${String(index).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
   const headingMax = isVisual ? 700 : 1000;
   const summaryMax = isVisual ? 600 : 920;
   const titleSize = isVisual ? Math.min(size, 62) : size;
-  const badge = isAi
-    ? (scene && scene.label ? `${scene.label} · AI 生成图` : 'AI 生成图')
-    : (isScene ? `${scene.label} · 原创插画` : '');
-  const note = isAi
-    ? 'AI 生成示意图 · 非实景照片'
-    : (isScene ? '原创矢量插画 · 非实景照片' : '');
-  const brand = isAi
-    ? 'AI 内容工厂 · AI 配图'
-    : (isScene ? 'AI 内容工厂 · 内容插画' : 'AI 内容工厂 · 配图');
+  const badge = (isAi || isScene) && scene && scene.label ? scene.label : '';
+  const note = '';
+  const brand = '';
   const visualDeco = isAi
     ? `<img class="ai-bg" src="${aiBackground}" alt="">`
     : (sceneSvg || templateDeco(template, city));
@@ -1451,7 +1445,7 @@ function buildCardHtml({ heading, summary, index, total, template, city, scene, 
     ${badge ? `<div class="scene-badge">${escapeHtml(badge)}</div>` : ''}
     <div class="main"><h1>${escapeHtml(displayHeading)}</h1><div class="rule"></div><p class="summary">${escapeHtml(displaySummary)}</p></div>
     ${note ? `<div class="scene-note">${escapeHtml(note)}</div>` : ''}
-    <div class="bottom"><div class="tag">${escapeHtml(tag)}</div><div class="brand">${escapeHtml(brand)}</div></div>
+    <div class="bottom"><div class="tag">${escapeHtml(tag)}</div>${brand ? `<div class="brand">${escapeHtml(brand)}</div>` : ''}</div>
   </div>
 </div></body></html>`;
 }
