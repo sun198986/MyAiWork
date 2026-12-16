@@ -399,8 +399,10 @@ content-factory-desktop/
 12. **页面导航集中在 App.tsx 的 AppView**
    `view` 取 `daily` / `hot` / `idea` / `toutiao-hot` / `toutiao-micro` / `toutiao-local` / `toutiao-account`。左侧只有「今日 / 热榜 / 灵感 / 头条」四个入口，所有 `toutiao-*` 都归在「头条」模块下，通过 Header 里的标签切换；`lastToutiaoView` 记住上次打开的子页。新增头条子页时，把标签加进 `TOUTIAO_TABS` 并更新 `VIEW_META`。头条热榜固定用 `activePlatform = '头条'`，不要直接依赖 `platform` 状态。
 
-13. **主题色由 CSS 变量驱动**
-   `theme.tsx` 定义 4 套预设主题和 1 个自定义主题，`AppThemeProvider` 会写入 `--primary`、`--app-bg`、`--sidebar-bg`、`--primary-soft` 到 `document.documentElement`（浅色由 `color-mix` 从主色推导，自定义颜色也能自动配套）。自定义颜色保存在 `localStorage.cf_theme_custom`，当前主题保存在 `cf_theme`。自定义组件请优先使用这些变量和 `--surface` / `--border` / `--text-*`，不要写死白色或灰色，否则切换主题时会不协调。Ant Design 的主色通过 ConfigProvider 同步。
+13. **视觉规范由 CSS 变量驱动**
+   `theme.tsx` 定义 4 套预设主题和 1 个自定义主题，`AppThemeProvider` 会写入 `--primary`、`--primary-2`、`--primary-dark`、`--primary-ink`、`--primary-soft`、`--primary-soft-2`、`--primary-softer`、`--primary-shadow`、`--primary-shadow-soft`、`--app-bg`、`--bg-glow` 到 `document.documentElement`（浅色由 `color-mix` 从主色推导，自定义颜色也能自动配套）。自定义颜色保存在 `localStorage.cf_theme_custom`，当前主题保存在 `cf_theme`。Ant Design 的主色、字号、圆角和控件高度通过 ConfigProvider 同步。
+
+   当前视觉基线：侧栏 66px 半透明白 + 毛玻璃，logo 34px，导航项 54px、选中态用浅蓝渐变；页头 `14px 16px 8px`，页面标题 17px/700，副标题 11px；内容区 `0 16px 14px`、间距 12px；卡片统一用 `.app-card`（白底、1px `--line`、14px 圆角、`--shadow-card`）；基础字号 13px。自定义组件优先使用 `--surface` / `--line` / `--text-*` / `--radius-card` / `--shadow-card`，不要重新写死旧的 `#3b6cf6`、16px 卡片圆角或 24px 页面标题。`toutiao-account` 是单列 720px 居中页面，不再复用右侧文章面板。
 
 14. **微头条发布页结构**
    编辑器仍是 `.ProseMirror`，发布按钮是 `button.publish-content`（文案「发布」），页面没有标题输入框。微头条上限 2000 字，话题标签建议写成 `#话题#`；程序会把结尾整行的 `#标签` 规范化为 `#标签#`。头条改版后优先重新检查这两个选择器。

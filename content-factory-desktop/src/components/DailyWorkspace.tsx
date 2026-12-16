@@ -62,12 +62,12 @@ export function DailyWorkspace({
   const canRun = connected && !missingCity && !lock
 
   return (
-    <div className="app-card" style={{ flex: 1, overflow: 'auto', padding: '22px 24px' }}>
-      <div style={{ maxWidth: 980, margin: '0 auto' }}>
+    <div className="app-card" style={{ flex: 1, overflow: 'auto', padding: '16px 18px' }}>
+      <div style={{ maxWidth: 1120, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text)' }}>今日一键创作</div>
-            <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 5, lineHeight: 1.7 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>今日一键创作</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', marginTop: 4, lineHeight: 1.7 }}>
               每天自动轮换：记录当地变化 / 分享本地生活经验 / 微头条。选一个角度，生成、检查后直接填入发布页。
             </div>
           </div>
@@ -88,7 +88,7 @@ export function DailyWorkspace({
         )}
 
         {/* 三类内容切换 */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, marginTop: 18 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 14 }}>
           {KINDS.map(item => {
             const active = plan.kind === item.kind
             return (
@@ -99,13 +99,13 @@ export function DailyWorkspace({
                 onClick={() => onKindChange(item.kind)}
                 style={{
                   textAlign: 'left', cursor: lock ? 'not-allowed' : 'pointer',
-                  borderRadius: 12, padding: '12px 14px',
+                  borderRadius: 10, padding: '10px 12px',
                   background: active ? 'var(--primary-soft)' : 'var(--surface)',
-                  border: `1px solid ${active ? 'var(--primary)' : 'var(--border)'}`,
-                  color: active ? 'var(--primary)' : 'var(--text-secondary)',
+                  border: `1px solid ${active ? 'var(--primary-soft-2)' : 'var(--border)'}`,
+                  color: active ? 'var(--primary-ink)' : 'var(--text-secondary)',
                   opacity: lock && !active ? 0.55 : 1,
-                  display: 'flex', alignItems: 'center', gap: 9,
-                  fontSize: 13, fontWeight: active ? 800 : 600,
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  fontSize: 12.5, fontWeight: active ? 700 : 500,
                   transition: 'all .18s',
                 }}
               >
@@ -118,12 +118,12 @@ export function DailyWorkspace({
 
         {/* 今日角度 */}
         <div style={{
-          marginTop: 14, borderRadius: 14, padding: '18px 20px',
-          background: 'linear-gradient(135deg, var(--primary-soft), var(--surface))',
-          border: '1px solid var(--primary)',
+          marginTop: 12, borderRadius: 12, padding: '15px 17px',
+          background: 'linear-gradient(135deg, var(--primary-softer), var(--primary-soft))',
+          border: '1px solid var(--primary-soft-2)',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: 'var(--primary)' }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 1, color: 'var(--primary-ink)' }}>
               今日角度 · {plan.label}
             </div>
             <Space size={6} wrap>
@@ -134,17 +134,16 @@ export function DailyWorkspace({
               )}
             </Space>
           </div>
-          <div style={{ fontSize: 21, fontWeight: 800, color: 'var(--text)', marginTop: 10, lineHeight: 1.45 }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', marginTop: 8, lineHeight: 1.45 }}>
             「{plan.angle.title}」
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 7, lineHeight: 1.75 }}>
+          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.75 }}>
             {plan.angle.hint}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 13, flexWrap: 'wrap' }}>
             <Button
               type="primary"
-              size="large"
               icon={<ThunderboltOutlined />}
               loading={running}
               disabled={!canRun && !running}
@@ -196,8 +195,8 @@ export function DailyWorkspace({
 
         {running && (
           <div style={{
-            marginTop: 16, borderRadius: 12, border: '1px solid var(--border)',
-            background: 'var(--surface)', padding: '14px 16px', fontSize: 13, color: 'var(--primary)',
+            marginTop: 12, borderRadius: 10, border: '1px solid var(--border)',
+            background: 'var(--surface)', padding: '12px 14px', fontSize: 12.5, color: 'var(--primary)',
           }}>
             <Spin size="small" />
             <span style={{ marginLeft: 10 }}>{step || '正在处理…'}</span>
@@ -216,11 +215,11 @@ export function DailyWorkspace({
 
         {review && (
           <div style={{
-            marginTop: 14, borderRadius: 12, border: '1px solid var(--border)',
-            background: 'var(--surface)', padding: '14px 16px',
+            marginTop: 12, borderRadius: 10, border: '1px solid var(--border)',
+            background: 'var(--surface)', padding: '12px 14px',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>
                 <SafetyCertificateOutlined /> 发布前检查
               </span>
               <Space size={6} wrap>
@@ -243,10 +242,10 @@ export function DailyWorkspace({
 
         {preview && (
           <div style={{
-            marginTop: 14, borderRadius: 14, border: '1px solid var(--border)',
-            background: 'var(--surface)', padding: '14px 16px',
+            marginTop: 12, borderRadius: 12, border: '1px solid var(--border)',
+            background: 'var(--surface)', padding: '12px 14px',
           }}>
-            <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
               {preview.coverUrl && (
                 <img
                   src={preview.coverUrl}
@@ -263,11 +262,11 @@ export function DailyWorkspace({
                     <Tag style={{ marginInlineEnd: 0 }}>{preview.imagesCount} 张正文配图</Tag>
                   )}
                 </div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)', marginTop: 8, lineHeight: 1.5 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', marginTop: 7, lineHeight: 1.5 }}>
                   {preview.title}
                 </div>
                 <div style={{
-                  fontSize: 12, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.8,
+                  fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 5, lineHeight: 1.8,
                   display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical',
                   overflow: 'hidden', whiteSpace: 'pre-wrap',
                 }}>
@@ -280,14 +279,14 @@ export function DailyWorkspace({
 
         {prepared && (
           <div style={{
-            marginTop: 16, borderRadius: 14, padding: '16px 18px',
-            border: '1px solid var(--primary)', background: 'var(--primary-soft)',
+            marginTop: 14, borderRadius: 12, padding: '14px 16px',
+            border: '1px solid var(--primary-soft-2)', background: 'var(--primary-soft)',
           }}>
-            <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text)' }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
               <CheckCircleOutlined style={{ color: 'var(--primary)', marginRight: 6 }} />
               {preparedKind === 'micro' ? '微头条已填入发布页' : '文章已填入发布页'}
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.8 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.8 }}>
               {autoPublish
                 ? '自动发布没有完成，内容仍保留在发布页。请切到头条窗口核对后，手动点下面的「确认发布」。'
                 : '请切到头条窗口核对标题、正文、封面、配图和话题标签。确认无误后点下面的「确认发布」，再完成一次确认，程序才会点击头条的发布按钮。'}
@@ -319,7 +318,7 @@ export function DailyWorkspace({
           />
         )}
 
-        <div style={{ marginTop: 16, fontSize: 11, color: 'var(--text-tertiary)', lineHeight: 1.9 }}>
+        <div style={{ marginTop: 14, fontSize: 10.5, color: 'var(--text-tertiary)', lineHeight: 1.8 }}>
           选题会按日期自动轮换，已经生成过的角度会记下来，下次尽量不重复。所有内容都要先过查重、法律和事实检查；结论为「不建议发表」时不会填入发布页。微头条没有预览步骤，发布就是直接提交上线。{autoPublish ? '自动发布只对今日一键创作生效，可随时在设置里关闭。' : ''}
         </div>
       </div>

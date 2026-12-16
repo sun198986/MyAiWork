@@ -71,7 +71,7 @@ const TOUTIAO_TABS: Array<{ view: AppView; label: string; icon: ReactNode }> = [
 ]
 
 const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
-  daily: { title: '今日一键创作', subtitle: '每天一个角度，生成、检查后填入发布页' },
+  daily: { title: '今日', subtitle: '每天一个角度，生成、检查后填入发布页' },
   hot: { title: '全网热榜', subtitle: '多平台热点，选中即可写稿' },
   idea: { title: '选题灵感', subtitle: '关键词联想与推荐选题' },
   'toutiao-hot': { title: '头条热榜', subtitle: '头条实时热点与娱乐写稿' },
@@ -1126,29 +1126,31 @@ export default function App() {
     <Layout style={{ height: '100vh' }}>
       {/* ══ 左侧功能菜单 ══ */}
       <Sider
-        width={76}
+        width={66}
         theme="light"
-        style={{ background: 'var(--sidebar-bg)', flexShrink: 0 }}
+        className="app-sidebar"
+        style={{ flexShrink: 0 }}
       >
         <div style={{
           height: '100%', display: 'flex', flexDirection: 'column',
-          alignItems: 'center', padding: '14px 8px',
+          alignItems: 'center', padding: '12px 0 10px',
         }}>
           <div style={{
-            width: 44, height: 44, borderRadius: 14, flexShrink: 0,
-            background: 'var(--primary)', color: '#fff',
+            width: 34, height: 34, borderRadius: 11, flexShrink: 0,
+            background: 'linear-gradient(140deg, var(--primary-2) 0%, var(--primary) 58%, var(--primary-dark) 100%)',
+            color: '#fff',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: '0 8px 18px color-mix(in srgb, var(--primary) 30%, transparent)',
-            marginBottom: 20,
+            boxShadow: '0 5px 14px var(--primary-shadow)',
+            marginBottom: 4,
           }}>
-            <ThunderboltOutlined style={{ fontSize: 22 }} />
+            <ThunderboltOutlined style={{ fontSize: 18 }} />
           </div>
 
-          <nav style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <nav style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 4, marginTop: 10 }}>
             <NavItem icon={<CalendarOutlined />} label="今日" active={view === 'daily'} onClick={() => openView('daily')} />
             <NavItem icon={<FireOutlined />} label="热榜" active={view === 'hot'} onClick={() => openView('hot')} />
             <NavItem icon={<BulbOutlined />} label="灵感" active={view === 'idea'} onClick={() => openView('idea')} />
-            <div style={{ height: 1, background: 'color-mix(in srgb, var(--primary) 12%, transparent)', margin: '8px 14px' }} />
+            <div style={{ height: 1, background: 'color-mix(in srgb, var(--primary) 12%, transparent)', margin: '6px 12px' }} />
             <NavItem
               icon={<RocketOutlined />}
               label="头条"
@@ -1180,8 +1182,8 @@ export default function App() {
         {/* ══ 页面标题 ══ */}
         <Header style={{
           height: 'auto', lineHeight: 1.2, background: 'transparent',
-          padding: '22px 24px 14px', display: 'flex', alignItems: 'flex-start',
-          gap: 16, flexShrink: 0,
+          padding: '14px 16px 8px', display: 'flex', alignItems: 'flex-start',
+          gap: 12, flexShrink: 0,
         }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="app-page-title">{isToutiaoView ? '头条运营' : VIEW_META[view].title}</div>
@@ -1189,7 +1191,7 @@ export default function App() {
               {isWechatView ? (
                 <>
                   <span style={{
-                    width: 7, height: 7, borderRadius: '50%', display: 'inline-block',
+                    width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
                     background: '#07c160',
                   }} />
                   <span>公众号 · 手动发布</span>
@@ -1197,7 +1199,7 @@ export default function App() {
               ) : (
                 <>
                   <span style={{
-                    width: 7, height: 7, borderRadius: '50%', display: 'inline-block',
+                    width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
                     background: publishStatus?.hasSession ? '#22c55e' : '#f59e0b',
                   }} />
                   <span>{publishStatus?.hasSession ? '头条号已连接' : '头条号未连接'}</span>
@@ -1208,7 +1210,7 @@ export default function App() {
             </div>
 
             {isToutiaoView && (
-              <div style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 5, marginTop: 9, flexWrap: 'wrap' }}>
                 {TOUTIAO_TABS.map(tab => {
                   const active = view === tab.view
                   return (
@@ -1218,11 +1220,11 @@ export default function App() {
                       onClick={() => openView(tab.view)}
                       style={{
                         display: 'inline-flex', alignItems: 'center', gap: 6,
-                        padding: '7px 14px', borderRadius: 999, cursor: 'pointer',
+                        padding: '6px 12px', borderRadius: 999, cursor: 'pointer',
                         border: `1px solid ${active ? 'var(--primary)' : 'var(--border)'}`,
                         background: active ? 'var(--primary-soft)' : 'var(--surface)',
                         color: active ? 'var(--primary)' : 'var(--text-secondary)',
-                        fontSize: 12.5, fontWeight: active ? 700 : 600,
+                        fontSize: 11.5, fontWeight: active ? 700 : 600,
                         transition: 'all .18s',
                       }}
                     >
@@ -1234,7 +1236,7 @@ export default function App() {
             )}
           </div>
 
-          <Space size={8}>
+          <Space size={6}>
             {isHotView && (
               <Tooltip title="刷新热点">
                 <Button
@@ -1278,7 +1280,7 @@ export default function App() {
           </Space>
         </Header>
 
-      <Content style={{ display: 'flex', flex: 1, overflow: 'hidden', background: 'transparent', padding: '0 24px 20px', gap: 16 }}>
+      <Content style={{ display: 'flex', flex: 1, overflow: 'hidden', background: 'transparent', padding: '0 16px 14px', gap: 12 }}>
         {view === 'daily' ? (
           <DailyWorkspace
             plan={dailyPlan}
@@ -1313,15 +1315,37 @@ export default function App() {
           />
         ) : view === 'toutiao-comment' ? (
           <CommentAssistantPanel apiKey={apiKey} model={model} />
+        ) : view === 'toutiao-account' ? (
+          <div style={{ flex: 1, overflow: 'auto', width: '100%' }}>
+            <div style={{ maxWidth: 720, margin: '0 auto' }}>
+              <ToutiaoAccountPanel
+                status={publishStatus}
+                loading={accountLoading}
+                onRefresh={refreshPublishStatus}
+                onLogin={handleToutiaoLogin}
+                onLogout={handleToutiaoLogout}
+                article={article}
+                coverReady={Boolean(cover)}
+                imageCount={articleImages.length}
+                reviewReady={Boolean(review)}
+                publishPrepared={publishPrepared}
+                publishReady={Boolean(publishStatus?.hasSession)}
+                scheduleEnabled={scheduleEnabled}
+                scheduleTime={scheduleTime}
+                onScheduleEnabledChange={handleScheduleEnabledChange}
+                onScheduleTimeChange={handleScheduleTimeChange}
+              />
+            </div>
+          </div>
         ) : (<>
         {/* ══ 左：热点列表 ══ */}
         <div className="app-card" style={{
-          width: 340, flexShrink: 0,
+          width: 320, flexShrink: 0,
           display: 'flex', flexDirection: 'column', overflow: 'hidden',
         }}>
           {isHotView ? (<>
           {view === 'hot' && (
-            <div style={{ padding: '10px 12px 0' }}>
+            <div style={{ padding: '8px 10px 0' }}>
               <Segmented
                 block
                 size="small"
@@ -1332,9 +1356,9 @@ export default function App() {
               />
             </div>
           )}
-          <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
+          <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: activePlatform === '头条' ? 10 : 0 }}>
-              <span style={{ fontWeight: 700, fontSize: 15 }}>{platformTitle}</span>
+              <span style={{ fontWeight: 700, fontSize: 14 }}>{platformTitle}</span>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {filteredTopics.length > 0 && <Badge count={filteredTopics.length} color="#ff4757" />}
               </span>
@@ -1357,7 +1381,7 @@ export default function App() {
           {activePlatform === '头条' && category === '娱乐' && (
             <div style={{
               margin: '10px 12px 0',
-              background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+              background: 'linear-gradient(135deg, var(--primary-2) 0%, var(--primary) 100%)',
               borderRadius: 10, padding: 12,
             }}>
               <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.8)', marginBottom: 4 }}>
@@ -1374,7 +1398,7 @@ export default function App() {
                 onClick={autoGenerateEntertainment}
                 loading={generating}
                 disabled={!topEntertainment}
-                style={{ background: '#fff', color: '#764ba2', border: 'none', fontWeight: 700 }}
+                style={{ background: '#fff', color: 'var(--primary-ink)', border: 'none', fontWeight: 700 }}
               >
                 一键生成娱乐稿
               </Button>
@@ -1422,25 +1446,7 @@ export default function App() {
               activityTaskId={localTaskId}
               onActivityTaskChange={changeLocalTask}
             />
-          ) : (
-            <ToutiaoAccountPanel
-              status={publishStatus}
-              loading={accountLoading}
-              onRefresh={refreshPublishStatus}
-              onLogin={handleToutiaoLogin}
-              onLogout={handleToutiaoLogout}
-              article={article}
-              coverReady={Boolean(cover)}
-              imageCount={articleImages.length}
-              reviewReady={Boolean(review)}
-              publishPrepared={publishPrepared}
-              publishReady={Boolean(publishStatus?.hasSession)}
-              scheduleEnabled={scheduleEnabled}
-              scheduleTime={scheduleTime}
-              onScheduleEnabledChange={handleScheduleEnabledChange}
-              onScheduleTimeChange={handleScheduleTimeChange}
-            />
-          )}
+          ) : null}
         </div>
 
         {/* ══ 右：创作区 ══ */}

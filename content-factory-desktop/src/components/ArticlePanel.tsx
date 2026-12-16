@@ -164,26 +164,28 @@ export function ArticlePanel({
   // 空状态：没有选中话题
   if (!selectedTopic) {
     return (
-      <Empty
-        description={
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: 'var(--text)' }}>欢迎使用 AI 内容工厂</div>
-            <div style={{ color: 'var(--text-tertiary)', fontSize: 13, lineHeight: 1.8 }}>
-              1. 左侧「热榜」看全网热点，或进「头条」模块用头条热榜 / 本地投稿<br />
-              2. 用「灵感」找角度，选中一个话题<br />
-              3. 生成文章后，完成封面、配图和头条发布
+      <div style={{ minHeight: 'calc(100vh - 260px)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Empty
+          description={
+            <div>
+              <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 7, color: 'var(--text)' }}>欢迎使用 AI 内容工厂</div>
+              <div style={{ color: 'var(--text-tertiary)', fontSize: 12, lineHeight: 1.8 }}>
+                1. 左侧「热榜」看全网热点，或进「头条」模块用头条热榜 / 本地投稿<br />
+                2. 用「灵感」找角度，选中一个话题<br />
+                3. 生成文章后，完成封面、配图和头条发布
+              </div>
             </div>
-          </div>
-        }
-        style={{ padding: 80 }}
-      />
+          }
+          style={{ padding: 0 }}
+        />
+      </div>
     )
   }
 
   // 正在生成
   if (generating) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 420, gap: 20 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 260px)', gap: 20 }}>
         <Spin size="large" />
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>🤖 AI 正在创作中...</div>
@@ -198,7 +200,7 @@ export function ArticlePanel({
   // 有已选话题但没有文章
   if (!article) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 420, gap: 16 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 260px)', gap: 16 }}>
         <div style={{
           background: 'var(--surface)', padding: 24, borderRadius: 12, border: '1px solid var(--border)',
           maxWidth: 480, textAlign: 'center',
@@ -206,7 +208,7 @@ export function ArticlePanel({
           <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 12, color: 'var(--text)' }}>
             📌 已选中话题
           </div>
-          <div style={{ fontSize: 18, fontWeight: 600, color: '#ff4757', marginBottom: 6 }}>
+          <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--primary-ink)', marginBottom: 6 }}>
             {selectedTopic.title}
           </div>
           <Space size={4}>
