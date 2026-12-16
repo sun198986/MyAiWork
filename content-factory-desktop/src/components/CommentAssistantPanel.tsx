@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Button, Empty, Input, Modal, Space, Tag, message } from 'antd'
+import { Alert, Button, Empty, Input, Modal, Space, Switch, Tag, message } from 'antd'
 import {
   CheckCircleFilled, CloseCircleFilled, CopyOutlined, DownloadOutlined,
   ExclamationCircleFilled, FormOutlined, InfoCircleFilled, ReloadOutlined,
@@ -100,6 +100,7 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
   const [content, setContent] = useState(initial.content)
   const [posts, setPosts] = useState<ExtractedPost[]>(initial.posts)
   const [selectedPostId, setSelectedPostId] = useState(initial.selectedPostId)
+  const [onlyQuestions, setOnlyQuestions] = useState(true)
   const [drafts, setDrafts] = useState<CommentDraft[]>(initial.drafts)
   const [extracting, setExtracting] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -147,7 +148,10 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
         setTitle('')
         setContent('')
         setDrafts([])
-        message.success(`读到 ${list.length} 条帖子，先选一条`)
+        const hotCount = list.filter(post => post.isQuestion && (post.heat || 0) > 0).length
+        message.success(hotCount
+          ? `读到 ${list.length} 条帖子，其中 ${hotCount} 条提问有评论/点赞，已按热度排序`
+          : `读到 ${list.length} 条帖子，当前提问暂无评论/点赞，已按提问质量排序`)
       } else {
         setSelectedPostId('')
         setTitle(data.title || '')
@@ -169,7 +173,10 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
     if (autoLoadedRef.current) return
     autoLoadedRef.current = true
     if (url.trim()) {
-      if (!content.trim() && !posts.length) void handleExtract(url)
+      const needsHeat = posts.length > 1
+        && !drafts.length
+        && posts.some(post => typeof post.heat !== 'number')
+      if ((!content.trim() && !posts.length) || needsHeat) void handleExtract(url)
       return
     }
     getLastCommentUrl()
@@ -269,7 +276,11 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
         text: checkState.draft.text,
         title,
       })
-      message.success(result.message || '已填入评论框，还没有发送', 8)
+      if (result.submitEnabled === false) {
+        message.warning(result.message || '已填入，但「评论」按钮还是灰的', 10)
+      } else {
+        message.success(result.message || '已填入评论框，还没有发送', 8)
+      }
       setCheckState(null)
     } catch (err: any) {
       if (Array.isArray(err?.checks) && err.checks.length) {
@@ -296,6 +307,11 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
     setError('')
   }, [])
 
+  const questionPosts = posts.filter(post => post.isQuestion)
+  const filterActive = onlyQuestions && questionPosts.length > 0
+  const visiblePosts = filterActive ? questionPosts : posts
+  const hasHeat = visiblePosts.some(post => (post.heat || 0) > 0)
+
   return (
     <div className="app-card" style={{
       flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
@@ -307,7 +323,7 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
         <div>
           <div style={{ fontWeight: 800, fontSize: 18 }}>评论助手</div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 5, lineHeight: 1.7 }}>
-            粘贴头条文章链接或正文，生成 3 条大白话评论草稿。链接里有多条帖子时会列出来让你选；可以一键填入评论框，但不会替你发送。
+            粘贴头条文章链接或正文，生成 3 条大白话评论草稿。话题页会按热度排序，并可只看提问；可以一键填入评论框，但不会替你发送。
           </div>
         </div>
         <Space size={6} wrap>
@@ -342,7 +358,7 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
             </Button>
           </Space.Compact>
           <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 5 }}>
-            读取失败就直接把正文粘到下面，不影响生成。
+            读取失败就直接把正文粘到下面。话题页会逐条读取评论/点赞来排热度，约多花 10-20 秒。
           </div>
 
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', margin: '14px 0 6px' }}>
@@ -362,18 +378,29 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
                 gap: 8, marginBottom: 6,
               }}>
                 <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
-                  选择要评论的帖子（{posts.length} 条）
+                  选择要评论的帖子（{visiblePosts.length} 条{filterActive ? ' · 只看提问' : ''}）
                 </span>
-                <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-                  点一条，正文会自动填入
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 5,
+                  fontSize: 11, color: 'var(--text-tertiary)',
+                }}>
+                  <Switch size="small" checked={onlyQuestions} onChange={setOnlyQuestions} />
+                  只看提问
                 </span>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 6, lineHeight: 1.7 }}>
+                {hasHeat
+                  ? '按热度排序：评论 × 3 + 点赞'
+                  : '当前提问暂无评论/点赞，按提问质量排序'}
+                {!filterActive && onlyQuestions ? '；没识别到提问，先显示全部' : ''}
+                {' · '}点一条自动填入
               </div>
               <div style={{
                 maxHeight: 260, overflow: 'auto',
                 border: '1px solid var(--border)', borderRadius: 10,
                 background: 'var(--surface)',
               }}>
-                {posts.map((post, index) => {
+                {visiblePosts.map((post, index) => {
                   const active = post.id === selectedPostId
                   return (
                     <button
@@ -383,7 +410,7 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
                       style={{
                         display: 'block', width: '100%', textAlign: 'left',
                         padding: '10px 12px', border: 'none',
-                        borderBottom: index === posts.length - 1 ? 'none' : '1px solid var(--border)',
+                        borderBottom: index === visiblePosts.length - 1 ? 'none' : '1px solid var(--border)',
                         background: active ? 'var(--primary-soft)' : 'transparent',
                         cursor: 'pointer',
                       }}
@@ -398,7 +425,27 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
                         }}>
                           {post.author || '匿名用户'}
                         </span>
-                        <span>{formatPostTime(post.time)}</span>
+                        <span style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 6,
+                          justifyContent: 'flex-end', flexWrap: 'wrap',
+                        }}>
+                          {(post.heat || 0) > 0 && (
+                            <Tag
+                              color="volcano"
+                              bordered={false}
+                              style={{
+                                marginInlineEnd: 0, fontSize: 10, lineHeight: '16px',
+                                paddingInline: 5,
+                              }}
+                            >
+                              热 {post.heat}
+                            </Tag>
+                          )}
+                          {typeof post.commentCount === 'number' && (
+                            <span>评论 {post.commentCount} · 赞 {post.likeCount || 0}</span>
+                          )}
+                          <span>{formatPostTime(post.time)}</span>
+                        </span>
                       </div>
                       <div style={{
                         marginTop: 4, fontSize: 12.5, lineHeight: 1.65,

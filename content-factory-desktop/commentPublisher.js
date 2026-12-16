@@ -128,15 +128,38 @@ async function prepareComment({ url, text }) {
     await box.fill(value);
     await page.waitForTimeout(300);
 
+    // 头条的评论按钮由 React 状态控制，单纯 fill 时按钮会一直是灰的。
+    // 在末尾输入一个空格再退格，触发一次真实输入事件，让按钮变亮；文字内容不变。
+    await box.evaluate((el) => {
+      el.focus();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await page.keyboard.type(' ');
+    await page.keyboard.press('Backspace');
+    await page.waitForTimeout(400);
+
     const filled = String(await box.innerText().catch(() => '')).trim();
-    if (!filled) {
-      throw new Error('评论没有填进去，可能评论框被平台限制，请手动复制粘贴');
+    const normalize = (text) => String(text || '').replace(/\s+/g, '');
+    if (!filled || normalize(filled) !== normalize(value)) {
+      throw new Error('评论框内容和草稿不一致，请手动复制粘贴');
     }
 
+    const submit = await page.evaluate(() => {
+      const button = document.querySelector('.submit-btn');
+      if (!button) return { found: false, enabled: null };
+      return { found: true, enabled: !/\bdisable\b/.test(String(button.className || '')) };
+    });
+
     await page.bringToFront().catch(() => {});
+    const submitDisabled = submit.found && submit.enabled === false;
     lastFill = {
       status: 'success',
-      message: '已填入评论框，未发送',
+      message: submitDisabled ? '已填入，但评论按钮还是灰的' : '已填入评论框，未发送',
       url: postUrl,
       at: Date.now(),
     };
@@ -144,7 +167,10 @@ async function prepareComment({ url, text }) {
       ok: true,
       postId,
       url: postUrl,
-      message: '已填入评论框，还没有发送。请到浏览器里自己检查一遍，再点发送。',
+      submitEnabled: submit.enabled,
+      message: submitDisabled
+        ? '已填入评论框，但「评论」按钮还是灰的。请检查头条登录状态或账号评论权限。'
+        : '已填入评论框，还没有发送。请到浏览器里自己检查一遍，再点发送。',
     };
   } catch (err) {
     lastFill = {

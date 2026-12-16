@@ -10,6 +10,10 @@ const { chromium } = require('playwright-core');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
   + '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const MAX_CONTENT = 8000;
+const HEAT_CONCURRENCY = 4;
+const HEAT_PAGE_TIMEOUT = 9000;
+const HEAT_CACHE_TTL = 5 * 60 * 1000;
+const heatCache = new Map();
 
 function isToutiaoUrl(input) {
   let parsed;
@@ -30,6 +34,77 @@ function cleanText(value) {
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+/** 粗略判断是不是提问，并给“值得回答”的潜力打分；用于没有热度数据时兜底排序 */
+function scoreQuestion(text) {
+  const value = String(text || '').replace(/\s+/g, '');
+  if (!value) return { isQuestion: false, score: 0 };
+  const questionPattern = /[?？]|(吗|呢|怎么|为什么|为啥|如何|哪|多少|该不该|会不会|能不能|是不是|有没有|要不要|求问|请问|想问)/;
+  const isQuestion = questionPattern.test(value);
+  let score = 0;
+  if (/[?？]/.test(value)) score += 3;
+  if (/(吗|呢|怎么|为什么|为啥|如何|哪|多少|该不该|会不会|能不能|是不是|有没有|要不要|求问|请问|想问)/.test(value)) score += 2;
+  if (value.length >= 20 && value.length <= 200) score += 2;
+  if (value.length > 300) score -= 1;
+  const stripped = value.replace(/#[^#]*#/g, '').replace(/\[[^\]]*\]/g, '').trim();
+  if (stripped.length < 8) score -= 3;
+  return { isQuestion, score };
+}
+
+/** 读取单条帖子的评论数和点赞数，失败返回 0，不影响整页读取 */
+async function readPostHeat(context, post) {
+  const cached = heatCache.get(post.id);
+  if (cached && Date.now() - cached.at < HEAT_CACHE_TTL) return cached.stats;
+  let page;
+  try {
+    page = await context.newPage();
+    // 热度只需要侧栏数字，图片/视频/字体不加载，速度更快
+    await page.route('**/*', (route) => {
+      const type = route.request().resourceType();
+      if (type === 'image' || type === 'media' || type === 'font') return route.abort();
+      return route.continue();
+    });
+    await page.goto(post.url, { waitUntil: 'domcontentloaded', timeout: HEAT_PAGE_TIMEOUT });
+    await page.waitForSelector('.detail-side-interaction', { timeout: 4000 }).catch(() => {});
+    const stats = await page.evaluate(() => {
+      const read = (selector) => {
+        const text = document.querySelector(selector)?.innerText || '';
+        const match = String(text).replace(/,/g, '').match(/([\d.]+)\s*(万|w)?/i);
+        if (!match) return 0;
+        const value = Number(match[1]);
+        return Number.isFinite(value) ? Math.round(value * (match[2] ? 10000 : 1)) : 0;
+      };
+      return {
+        likeCount: read('.detail-like span'),
+        commentCount: read('.detail-interaction-comment span'),
+      };
+    });
+    if (heatCache.size > 500) heatCache.clear();
+    heatCache.set(post.id, { at: Date.now(), stats });
+    return stats;
+  } catch {
+    return { likeCount: 0, commentCount: 0 };
+  } finally {
+    if (page) await page.close().catch(() => {});
+  }
+}
+
+/** 限制并发，逐条补评论/点赞数；任何一条失败都只记 0 */
+async function enrichPostsWithHeat(context, posts, limit = HEAT_CONCURRENCY) {
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, posts.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= posts.length) return;
+      const post = posts[index];
+      const stats = await readPostHeat(context, post);
+      post.likeCount = stats.likeCount;
+      post.commentCount = stats.commentCount;
+      post.heat = stats.commentCount * 3 + stats.likeCount;
+    }
+  });
+  await Promise.all(runners);
 }
 
 async function extractToutiaoArticle(rawUrl) {
@@ -154,6 +229,11 @@ async function extractToutiaoArticle(rawUrl) {
       .find((value) => value && value !== '头条热榜' && value !== '展开') || '';
 
     let posts = Array.isArray(data.posts) ? data.posts : [];
+    // 提问质量分在 Node 侧算，页面 evaluate 里拿不到这个函数
+    posts = posts.map((post) => {
+      const question = scoreQuestion(post.content);
+      return { ...post, isQuestion: question.isQuestion, questionScore: question.score };
+    });
     // 话题页后面可能混入推荐内容，优先只保留带活动话题的帖子
     const topicTag = posts
       .map((post) => String(post.content || '').match(/#[^#\n]{0,24}你问我答#/)?.[0])
@@ -161,6 +241,14 @@ async function extractToutiaoArticle(rawUrl) {
     if (topicTag) {
       const tagged = posts.filter((post) => String(post.content || '').includes(topicTag));
       if (tagged.length >= 2) posts = tagged;
+    }
+    if (posts.length > 1) {
+      await enrichPostsWithHeat(context, posts);
+      // 问答场景里评论数最能代表“有多少人在答”，评论权重高于点赞；
+      // 没有热度数据时，再看提问是否清楚、是否适合回答
+      posts.sort((a, b) => (b.heat || 0) - (a.heat || 0)
+        || (b.questionScore || 0) - (a.questionScore || 0)
+        || (b.time || 0) - (a.time || 0));
     }
     let content = cleanText(data.content);
     if (posts.length === 1) content = posts[0].content;

@@ -12,6 +12,13 @@ export interface ExtractedPost {
   time: number
   content: string
   url: string
+  /** 详情页的评论数、点赞数和热度；读取失败时为 0 */
+  commentCount?: number
+  likeCount?: number
+  heat?: number
+  /** 是否像一条提问，以及没有热度时的提问质量分 */
+  isQuestion?: boolean
+  questionScore?: number
 }
 
 export interface ExtractedArticle {
@@ -42,6 +49,8 @@ export interface PrepareResult {
   url: string
   message: string
   checks: CommentCheck[]
+  /** 头条「评论」按钮是否已变亮；false 表示登录/账号权限可能有问题 */
+  submitEnabled?: boolean | null
 }
 
 const LLM_ENDPOINT = '/api/llm/chat/completions'
