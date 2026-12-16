@@ -1,11 +1,12 @@
 /**
  * 主题封面生成器
- * 用 Playwright 渲染 1200x935（头条号单图约 1.284:1）的 HTML 模板并截图，不依赖外部图片。
+ * 用 Playwright 渲染 1200x935（头条号单图约 1.284:1）的 HTML 模板并截图。
+ * 底图优先用本地 magpie AI 写实图（按标题匹配场景），失败或未登录时回退本地 SVG 插画，不抓取外部图库。
  */
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { shanghaiSceneSvg } = require('./articleIllustrator');
+const { shanghaiSceneSvg, pickSceneFor } = require('./articleIllustrator');
 
 const DATA_DIR = path.join(process.env.APPDATA || os.homedir(), 'ai-content-factory');
 const COVERS_DIR = path.join(DATA_DIR, 'covers');
@@ -232,11 +233,12 @@ function defaultTag(template, city) {
   return city ? `#${city}身边事#` : TAG[template];
 }
 
-function buildHtml({ title, kicker, tag, template, city, style }) {
+function buildHtml({ title, kicker, tag, template, city, style, aiBackground, sceneLabel }) {
   const displayTitle = shortTitle(title);
   const { lines, size } = layoutHeadline(displayTitle);
   const titleHtml = lines.map(line => `<span class="line">${escapeHtml(line)}</span>`).join('');
-  const sceneVariant = city === '上海' ? pickCoverScene(displayTitle) : -1;
+  const isAi = Boolean(aiBackground);
+  const sceneVariant = !isAi && city === '上海' ? pickCoverScene(displayTitle) : -1;
   const sceneSvg = sceneVariant >= 0
     ? shanghaiSceneSvg(sceneVariant).replace(
       'preserveAspectRatio="xMidYMid slice"',
@@ -244,8 +246,19 @@ function buildHtml({ title, kicker, tag, template, city, style }) {
     )
     : '';
   const isScene = Boolean(sceneSvg);
-  const displayKicker = isScene ? '上海 · 城市观察 · 原创插画' : kicker;
-  const brand = isScene ? '上海地标 · 原创插画' : (city ? '城市观察' : BRAND[template]);
+  const displayKicker = isAi
+    ? (city ? `${city} · 城市观察 · AI 配图` : 'AI 配图')
+    : isScene ? '上海 · 城市观察 · 原创插画' : kicker;
+  const brand = isAi
+    ? 'AI 内容工厂 · AI 配图'
+    : isScene ? '上海地标 · 原创插画' : (city ? '城市观察' : BRAND[template]);
+  const badge = isAi
+    ? (sceneLabel ? `${sceneLabel} · AI 生成图` : 'AI 生成图')
+    : '上海地标 · 原创插画';
+  const note = isAi ? 'AI 生成示意图 · 非实景照片' : '原创矢量插画 · 非实景照片';
+  const deco = isAi
+    ? `<img class="ai-bg" src="${aiBackground}" alt="">`
+    : (sceneSvg || templateDeco(template, city));
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><style>
   *{box-sizing:border-box;margin:0;padding:0}
@@ -284,6 +297,10 @@ function buildHtml({ title, kicker, tag, template, city, style }) {
   .skyline{position:absolute;left:0;right:0;bottom:0;width:100%;height:280px;opacity:.9}
   .city-mark{position:absolute;right:32px;bottom:120px;writing-mode:vertical-rl;font-size:56px;line-height:1;letter-spacing:14px;font-weight:900;color:rgba(255,255,255,.12)}
   .city-scene{position:absolute;inset:0;width:100%;height:100%}
+  .ai-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .ai-scrim{position:absolute;inset:0;z-index:2;background:linear-gradient(180deg,rgba(4,9,16,.5) 0%,rgba(4,9,16,.2) 42%,rgba(4,9,16,.04) 70%,rgba(4,9,16,.42) 100%),linear-gradient(90deg,rgba(4,9,16,.45) 0%,rgba(4,9,16,.28) 40%,rgba(4,9,16,.06) 72%,rgba(4,9,16,0) 100%)}
+  .ai-scrim::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 38% 22% at 0% 0%,rgba(4,9,16,.98) 0%,rgba(4,9,16,.95) 55%,rgba(4,9,16,.6) 78%,rgba(4,9,16,0) 100%)}
+  .ai-scrim + .scene-badge{backdrop-filter:blur(6px)}
   .scene-scrim{position:absolute;inset:0;z-index:2;background:linear-gradient(180deg,rgba(4,9,16,.94) 0%,rgba(4,9,16,.78) 34%,rgba(4,9,16,.34) 58%,rgba(4,9,16,0) 80%),linear-gradient(90deg,rgba(4,9,16,.72) 0%,rgba(4,9,16,.22) 58%,rgba(4,9,16,0) 78%)}
   .cover-scene-mode .headline-wrap{justify-content:flex-start;padding-top:52px}
   .cover-scene-mode h1{text-shadow:0 10px 52px rgba(0,0,0,.68)}
@@ -300,13 +317,15 @@ function buildHtml({ title, kicker, tag, template, city, style }) {
   .ent-stars{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.55) 1px,transparent 1px);background-size:96px 96px;opacity:.13}
   .star-mark{position:absolute;right:92px;top:180px;font-size:260px;line-height:1;color:rgba(255,255,255,.07)}
 </style></head>
-<body><div class="cover tpl-${template}${isScene ? ' cover-scene-mode' : ''}">
-  <div class="bg"></div><div class="deco">${sceneSvg || templateDeco(template, city)}</div>
-  ${isScene ? '<div class="scene-scrim"></div><div class="scene-badge">上海地标 · 原创插画</div>' : ''}
+<body><div class="cover tpl-${template}${(isAi || isScene) ? ' cover-scene-mode' : ''}">
+  <div class="bg"></div><div class="deco">${deco}</div>
+  ${isAi
+    ? `<div class="ai-scrim"></div><div class="scene-badge">${escapeHtml(badge)}</div>`
+    : isScene ? '<div class="scene-scrim"></div><div class="scene-badge">上海地标 · 原创插画</div>' : ''}
   <div class="content">
     <div class="kicker"><span class="bar"></span>${escapeHtml(displayKicker)}</div>
     <div class="headline-wrap"><h1>${titleHtml}</h1><div class="rule"></div></div>
-    ${isScene ? '<div class="scene-note">原创矢量插画 · 非实景照片</div>' : ''}
+    ${(isAi || isScene) ? `<div class="scene-note">${escapeHtml(note)}</div>` : ''}
     <div class="bottom"><div class="tag">${escapeHtml(tag)}</div><div class="brand">${brand}</div></div>
   </div>
 </div></body></html>`;
@@ -316,6 +335,31 @@ async function generateCover({ title, kicker, tag, template, city, style }) {
   const safeTitle = String(title || '').trim();
   if (!safeTitle) throw new Error('标题为空');
   const resolved = resolveTemplate(safeTitle, city, style, template);
+
+  // 封面底图优先用本地 AI 写实图；失败/未登录时 getAiBackground 返回 null，自动回退本地插画
+  let aiBackground = '';
+  let sceneLabel = '';
+  if (process.env.CF_AI_COVER !== '0') {
+    try {
+      const scene = pickSceneFor({ heading: safeTitle, summary: `${style || ''} ${kicker || ''}` }, city || '', new Map());
+      sceneLabel = scene?.label || '';
+      const { getAiBackground, isAiImageEnabled } = require('./aiImageBackground');
+      if (isAiImageEnabled()) {
+        const bg = await getAiBackground({
+          sceneId: scene?.id || '',
+          sceneLabel: scene?.label || '',
+          template: resolved,
+          city: city || '',
+          heading: safeTitle,
+          size: '1280x1024',
+        });
+        aiBackground = bg?.dataUri || '';
+      }
+    } catch {
+      aiBackground = '';
+    }
+  }
+
   const html = buildHtml({
     title: safeTitle,
     kicker: kicker || defaultKicker(resolved, city, style),
@@ -323,6 +367,8 @@ async function generateCover({ title, kicker, tag, template, city, style }) {
     template: resolved,
     city: city || '',
     style: style || '',
+    aiBackground,
+    sceneLabel,
   });
 
   const { chromium } = require('playwright-core');

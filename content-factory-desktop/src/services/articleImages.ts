@@ -11,6 +11,8 @@ export interface ArticleImage {
   heading: string
   summary: string
   caption: string
+  /** 底图来源：AI 写实底图 / 本地 SVG 插画 / 模板装饰 */
+  imageSource?: 'ai' | 'svg' | 'template'
   index: number
   template: string
   width: number

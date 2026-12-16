@@ -93,6 +93,8 @@ function proxyRequest(host, path, headers, res) {
 // 头条本地页是 SSR，需要先领一个 ttwid Cookie；城市通过 local_city_cache 指定。
 const LOCAL_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const localFeedCache = new Map();
+// 评论助手最近一次成功读取的链接，重启后清空；前端首次打开时用它预填
+let lastCommentUrl = '';
 let ttwidCache = { value: '', expiresAt: 0 };
 
 function httpsJson(opts, body) {
@@ -451,6 +453,192 @@ function startServer() {
         .catch((err) => {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
           res.end(JSON.stringify({ error: err.message || '配图生成失败' }));
+        });
+      return;
+    }
+
+    // ── 公众号封面 ──
+    if (reqUrl.startsWith('/api/wechat-cover/file/')) {
+      let name;
+      try {
+        name = decodeURIComponent(reqUrl.split('?')[0].replace('/api/wechat-cover/file/', ''));
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '文件名不合法' }));
+        return;
+      }
+      if (!/^[a-zA-Z0-9._-]+$/.test(name)) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '文件名不合法' }));
+        return;
+      }
+      let coversDir;
+      try {
+        coversDir = require('./wechatCover').WECHAT_COVERS_DIR;
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: err.message || '公众号封面模块加载失败' }));
+        return;
+      }
+      fs.readFile(path.join(coversDir, name), (err, data) => {
+        if (err) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: '封面不存在' }));
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=86400',
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end(data);
+      });
+      return;
+    }
+
+    if (reqUrl.split('?')[0] === '/api/wechat-cover/generate' && req.method === 'POST') {
+      readJsonBody(req)
+        .then((body) => {
+          const title = String(body.title || '').trim().slice(0, 80);
+          if (!title) throw new Error('标题为空');
+          const allowed = ['auto', 'news', 'tech', 'life', 'ent'];
+          const template = allowed.includes(body.template) ? body.template : 'auto';
+          return require('./wechatCover').generateWechatCover({
+            title,
+            digest: String(body.digest || '').trim().slice(0, 200),
+            profileName: String(body.profileName || '').trim().slice(0, 40),
+            column: String(body.column || '').trim().slice(0, 20),
+            template,
+          });
+        })
+        .then((result) => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ error: err.message || '公众号封面生成失败' }));
+        });
+      return;
+    }
+
+    // ── 评论助手：最近一次读取的链接 ──
+    if (reqUrl.split('?')[0] === '/api/comment/last' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ url: lastCommentUrl }));
+      return;
+    }
+
+    // ── 评论助手：读取头条文章正文 ──
+    if (reqUrl.split('?')[0] === '/api/comment/extract' && req.method === 'POST') {
+      readJsonBody(req)
+        .then((body) => {
+          const targetUrl = String(body.url || '').trim();
+          if (!targetUrl) throw new Error('请填写文章链接');
+          return require('./commentExtractor').extractToutiaoArticle(targetUrl)
+            .then((result) => {
+              lastCommentUrl = targetUrl;
+              return result;
+            });
+        })
+        .then((result) => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ error: err.message || '读取文章失败' }));
+        });
+      return;
+    }
+
+    // ── 评论助手：填入前检查（本地，不联网）──
+    if (reqUrl.split('?')[0] === '/api/comment/check' && req.method === 'POST') {
+      readJsonBody(req)
+        .then((body) => require('./commentChecks').checkComment({
+          url: String(body.url || '').trim(),
+          text: String(body.text || ''),
+        }))
+        .then((result) => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ error: err.message || '检查失败' }));
+        });
+      return;
+    }
+
+    // ── 评论助手：只填入评论框，不发送 ──
+    if (reqUrl.split('?')[0] === '/api/comment/prepare' && req.method === 'POST') {
+      readJsonBody(req)
+        .then((body) => {
+          const targetUrl = String(body.url || '').trim();
+          const text = String(body.text || '').trim();
+          const confirmed = body.confirm === true;
+          const checksModule = require('./commentChecks');
+          const result = checksModule.checkComment({ url: targetUrl, text });
+          const blocked = result.checks.filter(item => item.level === 'block');
+          if (blocked.length) {
+            const err = new Error(blocked[0].detail || '这条评论不能填入');
+            err.statusCode = 409;
+            err.checks = result.checks;
+            err.blocked = true;
+            throw err;
+          }
+          const warnings = result.checks.filter(item => item.level === 'warn');
+          if (warnings.length && !confirmed) {
+            const err = new Error('还有检查项需要你确认');
+            err.statusCode = 409;
+            err.checks = result.checks;
+            err.needConfirm = true;
+            throw err;
+          }
+          return require('./commentPublisher').prepareComment({ url: result.postUrl, text })
+            .then((filled) => {
+              checksModule.recordComment({
+                postId: result.postId,
+                url: result.postUrl,
+                text,
+                title: body.title,
+              });
+              return { ...filled, checks: result.checks };
+            });
+        })
+        .then((result) => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          const status = Number(err.statusCode) || 400;
+          res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({
+            error: err.message || '填入失败',
+            checks: err.checks || [],
+            blocked: Boolean(err.blocked),
+            needConfirm: Boolean(err.needConfirm),
+          }));
+        });
+      return;
+    }
+
+    // ── 评论助手：填入窗口状态 / 关闭窗口 ──
+    if (reqUrl.split('?')[0] === '/api/comment/status' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify(require('./commentPublisher').getStatus()));
+      return;
+    }
+
+    if (reqUrl.split('?')[0] === '/api/comment/close' && req.method === 'POST') {
+      require('./commentPublisher').closeCommentWindow()
+        .then((result) => {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ error: err.message || '关闭窗口失败' }));
         });
       return;
     }

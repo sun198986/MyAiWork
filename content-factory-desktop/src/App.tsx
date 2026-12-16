@@ -8,7 +8,7 @@ import {
   FireOutlined, EditOutlined, SettingOutlined,
   ThunderboltOutlined, ReloadOutlined, BookOutlined,
   RocketOutlined, UserOutlined, BulbOutlined, EnvironmentOutlined,
-  MessageOutlined, CalendarOutlined,
+  MessageOutlined, CalendarOutlined, CommentOutlined, WechatOutlined,
 } from '@ant-design/icons'
 import { HotTopicPanel } from './components/HotTopicPanel'
 import { TopicIdeaPanel } from './components/TopicIdeaPanel'
@@ -17,6 +17,8 @@ import { ToutiaoAccountModal } from './components/ToutiaoAccountModal'
 import { ToutiaoAccountPanel } from './components/ToutiaoAccountPanel'
 import { ArticlePanel } from './components/ArticlePanel'
 import { MicroPostWorkspace } from './components/MicroPostWorkspace'
+import { CommentAssistantPanel } from './components/CommentAssistantPanel'
+import { WechatPanel } from './components/WechatPanel'
 import { DailyWorkspace } from './components/DailyWorkspace'
 import type { DailyPreview } from './components/DailyWorkspace'
 import { useAppTheme, THEME_PRESETS } from './theme'
@@ -58,11 +60,12 @@ const PLATFORM_ICON: Record<Platform, string> = {
   '头条': '🔥', '微博': '💬', '抖音': '🎵', '知乎': '📘', 'B站': '📺',
 }
 
-type AppView = 'daily' | 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-micro' | 'toutiao-local' | 'toutiao-account'
+type AppView = 'daily' | 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-micro' | 'toutiao-comment' | 'toutiao-local' | 'toutiao-account' | 'wechat'
 
 const TOUTIAO_TABS: Array<{ view: AppView; label: string; icon: ReactNode }> = [
   { view: 'toutiao-hot', label: '头条热榜', icon: <FireOutlined /> },
   { view: 'toutiao-micro', label: '微头条', icon: <MessageOutlined /> },
+  { view: 'toutiao-comment', label: '评论助手', icon: <CommentOutlined /> },
   { view: 'toutiao-local', label: '本地投稿', icon: <EnvironmentOutlined /> },
   { view: 'toutiao-account', label: '账号与发布', icon: <UserOutlined /> },
 ]
@@ -73,8 +76,10 @@ const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
   idea: { title: '选题灵感', subtitle: '关键词联想与推荐选题' },
   'toutiao-hot': { title: '头条热榜', subtitle: '头条实时热点与娱乐写稿' },
   'toutiao-micro': { title: '日常微头条', subtitle: '每天一道生活感悟，一键生成、检查后填入发布页' },
+  'toutiao-comment': { title: '评论助手', subtitle: '生成大白话评论草稿，可一键填入评论框；只填入，不发送' },
   'toutiao-local': { title: '本地投稿', subtitle: '头条本地频道，带同城话题' },
   'toutiao-account': { title: '账号与发布', subtitle: '头条号登录、发布进度与定时写稿' },
+  wechat: { title: '公众号运营', subtitle: '选题、长文、排版和封面；发布由你在公众号后台完成' },
 }
 
 function NavItem({ icon, label, active, onClick }: {
@@ -282,6 +287,7 @@ export default function App() {
   const activePlatform: Platform = view === 'toutiao-hot' ? '头条' : platform
   const isHotView = view === 'hot' || view === 'toutiao-hot'
   const isToutiaoView = view.startsWith('toutiao-')
+  const isWechatView = view === 'wechat'
 
   // 根据分类筛选话题
   const filteredTopics = useMemo(() => {
@@ -1149,6 +1155,12 @@ export default function App() {
               active={isToutiaoView}
               onClick={() => openView(lastToutiaoView.current)}
             />
+            <NavItem
+              icon={<WechatOutlined />}
+              label="公众号"
+              active={isWechatView}
+              onClick={() => openView('wechat')}
+            />
           </nav>
 
           <div style={{ flex: 1 }} />
@@ -1174,11 +1186,23 @@ export default function App() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="app-page-title">{isToutiaoView ? '头条运营' : VIEW_META[view].title}</div>
             <div className="app-page-subtitle">
-              <span style={{
-                width: 7, height: 7, borderRadius: '50%', display: 'inline-block',
-                background: publishStatus?.hasSession ? '#22c55e' : '#f59e0b',
-              }} />
-              <span>{publishStatus?.hasSession ? '头条号已连接' : '头条号未连接'}</span>
+              {isWechatView ? (
+                <>
+                  <span style={{
+                    width: 7, height: 7, borderRadius: '50%', display: 'inline-block',
+                    background: '#07c160',
+                  }} />
+                  <span>公众号 · 手动发布</span>
+                </>
+              ) : (
+                <>
+                  <span style={{
+                    width: 7, height: 7, borderRadius: '50%', display: 'inline-block',
+                    background: publishStatus?.hasSession ? '#22c55e' : '#f59e0b',
+                  }} />
+                  <span>{publishStatus?.hasSession ? '头条号已连接' : '头条号未连接'}</span>
+                </>
+              )}
               <span style={{ color: 'var(--text-tertiary)' }}>·</span>
               <span>{VIEW_META[view].subtitle}</span>
             </div>
@@ -1278,6 +1302,8 @@ export default function App() {
             onOpenAccount={() => openView('toutiao-account')}
             onOpenLocal={() => openView('toutiao-local')}
           />
+        ) : view === 'wechat' ? (
+          <WechatPanel apiKey={apiKey} model={model} />
         ) : view === 'toutiao-micro' ? (
           <MicroPostWorkspace
             apiKey={apiKey}
@@ -1285,6 +1311,8 @@ export default function App() {
             connected={Boolean(publishStatus?.hasSession)}
             onOpenAccount={() => openView('toutiao-account')}
           />
+        ) : view === 'toutiao-comment' ? (
+          <CommentAssistantPanel apiKey={apiKey} model={model} />
         ) : (<>
         {/* ══ 左：热点列表 ══ */}
         <div className="app-card" style={{

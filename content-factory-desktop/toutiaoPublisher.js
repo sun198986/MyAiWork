@@ -961,6 +961,7 @@ async function closePublishWindow() {
 
 module.exports = {
   SESSION_PATH,
+  hasSession,
   getStatus,
   startLogin,
   clearLogin,
