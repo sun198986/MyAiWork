@@ -691,6 +691,42 @@ function startServer() {
       return;
     }
 
+    // ── 剧本模块 ──
+    if (reqUrl.startsWith('/api/script/')) {
+      const pathname = reqUrl.split('?')[0];
+      const sendScriptJson = (statusCode, payload) => {
+        res.writeHead(statusCode, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify(payload));
+      };
+      let script;
+      try {
+        script = require('./scriptModule');
+      } catch (err) {
+        sendScriptJson(500, { error: err.message || '剧本模块加载失败' });
+        return;
+      }
+      if (pathname === '/api/script/draft' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => script.draftScript(body))
+          .then(result => sendScriptJson(200, result))
+          .catch(err => sendScriptJson(400, { error: err.message || '生成剧本初稿失败' }));
+        return;
+      }
+      if (pathname === '/api/script/polish' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => script.polishScript(body))
+          .then(result => sendScriptJson(200, result))
+          .catch(err => sendScriptJson(400, { error: err.message || '打磨剧本失败' }));
+        return;
+      }
+      sendScriptJson(404, { error: '未知剧本接口' });
+      return;
+    }
+
     // ── AI 视频模块 ──
     if (reqUrl.startsWith('/api/video/')) {
       const pathname = reqUrl.split('?')[0];
@@ -736,6 +772,14 @@ function startServer() {
           .then(body => video.generatePlan(body))
           .then(result => sendVideoJson(200, result))
           .catch(err => sendVideoJson(400, { error: err.message || '生成分镜失败' }));
+        return;
+      }
+
+      if (pathname === '/api/video/plan-from-script' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => video.generatePlanFromScript(body))
+          .then(result => sendVideoJson(200, result))
+          .catch(err => sendVideoJson(400, { error: err.message || '从剧本拆解分镜失败' }));
         return;
       }
 

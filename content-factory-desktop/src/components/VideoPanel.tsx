@@ -5,13 +5,14 @@ import {
 import {
   VideoCameraOutlined, ThunderboltOutlined, PlayCircleOutlined, DownloadOutlined,
   SoundOutlined, ClockCircleOutlined, CheckCircleFilled, CloseCircleFilled,
-  LoadingOutlined, FileTextOutlined, StopOutlined, ReloadOutlined,
+  LoadingOutlined, FileTextOutlined, StopOutlined, ReloadOutlined, ReadOutlined,
 } from '@ant-design/icons'
 import type { ModelChoice } from '../types'
 import {
   planVideo, createVideoJob, getVideoJob, listVideoJobs, cancelVideoJob,
 } from '../services/video'
 import type { VideoJob, VideoPlan, VideoScene } from '../services/video'
+import { planVideoFromScript, readCurrentScript } from '../services/script'
 
 const TONES = [
   { value: '生活口播', label: '生活口播' },
@@ -92,12 +93,20 @@ function SceneEditor({
   )
 }
 
-export function VideoPanel({ apiKey, model }: { apiKey: string; model: ModelChoice }) {
+export function VideoPanel({
+  apiKey, model, seedPlan, onSeedConsumed,
+}: {
+  apiKey: string
+  model: ModelChoice
+  seedPlan?: VideoPlan | null
+  onSeedConsumed?: () => void
+}) {
   const [topic, setTopic] = useState('')
   const [tone, setTone] = useState('生活口播')
   const [sceneCount, setSceneCount] = useState(4)
   const [plan, setPlan] = useState<VideoPlan | null>(null)
   const [planning, setPlanning] = useState(false)
+  const [scriptPlanning, setScriptPlanning] = useState(false)
   const [job, setJob] = useState<VideoJob | null>(null)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
@@ -110,8 +119,16 @@ export function VideoPanel({ apiKey, model }: { apiKey: string; model: ModelChoi
   const busy = Boolean(job && !TERMINAL.includes(job.status))
   const editorDisabled = Boolean(plan && job && !TERMINAL.includes(job.status))
 
-  // 服务端会持久化任务；重新打开页面时恢复最近一个后台任务或 24 小时内的成片
+  // 从剧本页带过来的分镜优先；否则恢复最近一个后台任务或 24 小时内的成片
   useEffect(() => {
+    if (seedPlan) {
+      setPlan(seedPlan)
+      setJob(null)
+      setError('')
+      doneNoticeRef.current = ''
+      onSeedConsumed?.()
+      return
+    }
     let alive = true
     listVideoJobs()
       .then(items => {
@@ -135,6 +152,36 @@ export function VideoPanel({ apiKey, model }: { apiKey: string; model: ModelChoi
       .catch(() => {})
     return () => { alive = false }
   }, [])
+
+  const runScriptPlan = async () => {
+    if (planningRef.current) return
+    const current = readCurrentScript()
+    if (!current || current.content.trim().length < 30) {
+      message.warning('先在「剧本」里写或上传一段剧本')
+      return
+    }
+    planningRef.current = true
+    setScriptPlanning(true)
+    setError('')
+    doneNoticeRef.current = ''
+    try {
+      const result = await planVideoFromScript({
+        title: current.title,
+        script: current.content,
+        sceneCount,
+        model,
+        apiKey,
+      })
+      setPlan(result)
+      setJob(null)
+      message.success(`已从剧本拆出 ${result.scenes.length} 个镜头`)
+    } catch (err) {
+      setError(errText(err))
+    } finally {
+      planningRef.current = false
+      setScriptPlanning(false)
+    }
+  }
 
   const runPlan = async () => {
     if (planningRef.current) return
@@ -319,12 +366,22 @@ export function VideoPanel({ apiKey, model }: { apiKey: string; model: ModelChoi
             type="primary"
             icon={<ThunderboltOutlined />}
             loading={planning}
-            disabled={planning}
+            disabled={planning || scriptPlanning}
             onClick={runPlan}
             block
-            style={{ height: 36, fontWeight: 700, marginBottom: 10 }}
+            style={{ height: 36, fontWeight: 700, marginBottom: 7 }}
           >
             {planning ? '正在拆分镜…' : plan ? '重新生成分镜' : '生成分镜脚本'}
+          </Button>
+          <Button
+            icon={<ReadOutlined />}
+            loading={scriptPlanning}
+            disabled={planning || scriptPlanning || busy}
+            onClick={runScriptPlan}
+            block
+            style={{ height: 34, fontWeight: 650, marginBottom: 10 }}
+          >
+            {scriptPlanning ? '正在读剧本…' : '从当前剧本生成分镜'}
           </Button>
 
           <Alert

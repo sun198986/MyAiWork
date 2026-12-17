@@ -170,7 +170,7 @@ function extractJson(text) {
   return JSON.parse(candidate.slice(start, end + 1));
 }
 
-async function callLlm(messages, model, apiKey) {
+async function callLlm(messages, model, apiKey, maxTokens = 4000) {
   const modelId = LLM_MODEL_MAP[model] || LLM_MODEL_MAP['qwen4-max'];
   const headers = {
     'Content-Type': 'application/json',
@@ -180,7 +180,7 @@ async function callLlm(messages, model, apiKey) {
     model: modelId,
     messages,
     temperature: 0.8,
-    max_tokens: 4000,
+    max_tokens: maxTokens,
   };
   let resp = await fetchWithTimeout(`${GATEWAY}/v1/chat/completions`, {
     method: 'POST',
@@ -238,6 +238,35 @@ function buildPlanPrompt(topic, tone, sceneCount) {
 - narration 和 caption 必须使用简体中文`;
 }
 
+function cleanNarration(text) {
+  return String(text || '')
+    .replace(/[（(][^（）()]{0,30}[）)]/g, '')
+    .replace(/(^|[。！？；\n])\s*[^：:。！？\n]{1,6}[：:]\s*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizePlan(parsed, fallbackTitle, tone, sceneCount) {
+  const scenes = (Array.isArray(parsed.scenes) ? parsed.scenes : [])
+    .slice(0, sceneCount)
+    .map((scene, index) => ({
+      id: `s${index + 1}`,
+      title: clampText(scene.title, 40) || `镜头 ${index + 1}`,
+      narration: cleanNarration(clampText(scene.narration, 120)),
+      caption: clampText(scene.caption, 40),
+      visualPrompt: clampText(scene.visualPrompt, 600),
+      duration: 5,
+    }))
+    .filter(scene => scene.narration && scene.visualPrompt);
+  if (scenes.length < 2) throw new Error('模型返回的镜头太少，请重新生成');
+  return {
+    title: clampText(parsed.title, 60) || fallbackTitle,
+    summary: clampText(parsed.summary, 160),
+    tone,
+    scenes,
+  };
+}
+
 async function generatePlan(body = {}) {
   const topic = clampText(body.topic, 200);
   if (topic.length < 2) throw new Error('先写一个视频主题');
@@ -251,25 +280,55 @@ async function generatePlan(body = {}) {
     },
     { role: 'user', content: buildPlanPrompt(topic, tone, sceneCount) },
   ], model, body.apiKey);
-  const parsed = extractJson(content);
-  const scenes = (Array.isArray(parsed.scenes) ? parsed.scenes : [])
-    .slice(0, sceneCount)
-    .map((scene, index) => ({
-      id: `s${index + 1}`,
-      title: clampText(scene.title, 40) || `镜头 ${index + 1}`,
-      narration: clampText(scene.narration, 120),
-      caption: clampText(scene.caption, 40),
-      visualPrompt: clampText(scene.visualPrompt, 600),
-      duration: 5,
-    }))
-    .filter(scene => scene.narration && scene.visualPrompt);
-  if (scenes.length < 2) throw new Error('模型返回的镜头太少，请重新生成');
-  return {
-    title: clampText(parsed.title, 60) || topic,
-    summary: clampText(parsed.summary, 160),
-    tone,
-    scenes,
-  };
+  return normalizePlan(extractJson(content), topic, tone, sceneCount);
+}
+
+function buildScriptPlanPrompt(script, sceneCount) {
+  return `请把下面这个剧本拆成 ${sceneCount} 个竖屏短视频镜头，每个镜头 5 秒。
+
+【剧本】
+${script}
+
+只输出 JSON：
+{
+  "title": "12-24 字的视频标题",
+  "summary": "一句话说明这条视频讲什么",
+  "scenes": [
+    {
+      "title": "镜头小标题",
+      "narration": "这个镜头要说的口播/台词，18-35 个汉字，尽量沿用剧本原话，必要时压缩",
+      "visualPrompt": "这个镜头的写实画面描述，要能直接交给视频模型；写清主体、动作、环境、光线；不出现任何文字、字幕、logo、水印；不出现清晰可辨认的人物正脸，优先用背影、手部、环境或局部虚化",
+      "caption": "屏幕字幕，12-18 个汉字"
+    }
+  ]
+}
+
+要求：
+- 严格按剧本的叙事顺序拆镜头，不要新增剧本没有的事件、人物、数据或台词
+- 保留剧本的关键台词、情绪和转折；如果剧本是对话，narration 用最能推进剧情的几句
+- narration 会被直接送进 TTS 朗读：不要出现“店员：”“他：”“旁白：”这类说话人标签，不要写括号里的动作/表情提示，把对白改写成自然的口播句子
+- 每个镜头只讲一个动作或一个情绪点，画面要具体可拍
+- 镜头之间要有连贯性：同一场景的人物、服装、光线保持一致
+- 开头镜头要有钩子，结尾镜头要有落点
+- 不要写“家人们”“谁懂啊”“绝绝子”这类网络套话
+- narration 和 caption 必须使用简体中文`;
+}
+
+async function generatePlanFromScript(body = {}) {
+  const script = String(body.script || '').trim();
+  if (script.length < 30) throw new Error('剧本内容太短，先在「剧本」里写或上传一段');
+  if (script.length > 16000) throw new Error('剧本太长（超过 1.6 万字），请先精简或分段处理');
+  const sceneCount = Math.max(3, Math.min(MAX_SCENES, Number(body.sceneCount) || 4));
+  const model = body.model === 'qwen4-max' ? 'qwen4-max' : 'deepseek-flash';
+  const fallbackTitle = clampText(body.title, 60) || '剧本改编视频';
+  const content = await callLlm([
+    {
+      role: 'system',
+      content: '你是短视频编导，擅长把已有剧本拆成可拍摄、适合 AI 视频模型的竖屏分镜。只输出合法 JSON，不要输出 Markdown 代码块。不要改掉剧本的核心事实和台词。',
+    },
+    { role: 'user', content: buildScriptPlanPrompt(script, sceneCount) },
+  ], model, body.apiKey, 10000);
+  return normalizePlan(extractJson(content), fallbackTitle, '剧本改编', sceneCount);
 }
 
 function buildVideoPrompt(scene) {
@@ -856,6 +915,7 @@ module.exports = {
   DATA_DIR,
   JOBS_DIR,
   generatePlan,
+  generatePlanFromScript,
   createJob,
   getJob,
   listJobs,
