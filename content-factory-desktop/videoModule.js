@@ -7,8 +7,8 @@
  * 设计约定：
  * - 视频任务必须异步执行：/v1/videos 提交后轮询 /v1/videos/{id}，
  *   不能复用 start.js 里同步缓冲的 /api/llm 代理。
- * - 所有生成物保存在 %APPDATA%\ai-content-factory\videos\jobs\<jobId>\；
- *   不写入仓库，不把本地绝对路径返回给前端。
+ * - 所有生成物保存在仓库根目录 workspace\videos\jobs\<jobId>\；
+ *   该目录已在 .gitignore 中忽略，不提交；不把本地绝对路径返回给前端。
  * - 视频/配音都是付费调用；UI 默认提供「试跑 1 个镜头」，完整生成由用户确认。
  * - 最终成片默认烧录「AI 生成 · 非实景画面」角标；发布仍由用户手动完成。
  *
@@ -19,11 +19,11 @@
  *   CF_VIDEO_SECONDS     默认 5
  *   CF_VIDEO_TIMEOUT_MS  默认 20 分钟
  *   CF_GATEWAY_URL       默认 http://127.0.0.1:3425
+ *   CF_VIDEO_DIR         默认仓库根目录/workspace/videos
  */
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const os = require('os');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
@@ -43,7 +43,10 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 60000) {
   }
 }
 
-const DATA_DIR = path.join(process.env.APPDATA || os.homedir(), 'ai-content-factory', 'videos');
+// 默认放在代码 workspace 下，方便直接打开检查；可用 CF_VIDEO_DIR 覆盖
+const DATA_DIR = process.env.CF_VIDEO_DIR
+  ? path.resolve(process.env.CF_VIDEO_DIR)
+  : path.join(__dirname, '..', 'workspace', 'videos');
 const JOBS_DIR = path.join(DATA_DIR, 'jobs');
 fs.mkdirSync(JOBS_DIR, { recursive: true });
 

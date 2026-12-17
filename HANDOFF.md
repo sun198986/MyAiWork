@@ -109,7 +109,8 @@ http://127.0.0.1:3425/v1/chat/completions
   - 网关没有取消接口（`DELETE`/`/cancel` 都是 404）；任务一旦提交就会继续跑，UI 的「取消」只停止后续镜头和合成，不能退已提交的远程任务
 - 实现文件：`videoModule.js`（分镜、TTS、视频任务、FFmpeg）、`src/components/VideoPanel.tsx`、`src/services/video.ts`
 - 链路：LLM 分镜 → 并行 TTS → 逐镜头 `/v1/videos` 异步轮询 → 下载片段 → FFmpeg 统一 1080×1920 → concat + ASS 字幕 + AAC 混音 → `final.mp4`
-- 视频任务必须异步轮询，不能复用现有同步 `/api/llm` 代理；任务持久化在 `%APPDATA%\ai-content-factory\videos\jobs\`，服务重启会把未完成任务标记为失败
+- 视频任务必须异步轮询，不能复用现有同步 `/api/llm` 代理；任务持久化在仓库根目录 `workspace\videos\jobs\`（已 gitignore），服务重启会把未完成任务标记为失败
+- 可用 `CF_VIDEO_DIR` 覆盖视频数据目录；默认不放在 `%APPDATA%`，方便直接在 workspace 里查看片段和成片
 
 ### 文章语言风格
 
@@ -221,7 +222,6 @@ content-factory-desktop/
 ├─ article-images\         # 正文配图 PNG
 │  └─ ai-backgrounds\      # AI 写实底图缓存（按 prompt 哈希，删除后会重新调用生图模型）
 ├─ wechat-covers\          # 公众号首图/分享小图 PNG
-├─ videos\jobs\<id>\       # AI 视频任务：job.json、clip-*.mp4、audio-*.mp3、final.mp4、work\
 ├─ toutiao-session.json    # 头条号登录态（敏感，仅本机）
 ├─ comment-history.json    # 已填入过的评论（仅本机，用于重复检查）
 ├─ last-publish.png        # 最近一次文章发布页截图
@@ -230,11 +230,19 @@ content-factory-desktop/
 └─ last-micro-publish-result.png # 微头条确认发布后的截图
 ```
 
+AI 视频生成物单独放在代码 workspace 下，不进 `%APPDATA%`，也不提交：
+
+```
+workspace\videos\
+├─ jobs\<id>\              # job.json、clip-*.mp4、audio-*.mp3、final.mp4、work\
+└─ samples\                # 手动放进去的演示/检查用成片
+```
+
 ### 迁移时
 
-- **可以复制**：`covers\`、`article-images\`（想保留已生成图片时）
+- **可以复制**：`covers\`、`article-images\`（想保留已生成图片时）、`workspace\videos\`（想保留成片和任务时）
 - **不建议复制**：`toutiao-session.json`。新电脑重新扫码登录更安全。
-- **不会随仓库走**：上面的数据目录、浏览器 localStorage 里的模型/风格/Token 设置。
+- **不会随仓库走**：上面的数据目录、`workspace\videos\`、浏览器 localStorage 里的模型/风格/Token 设置。
 
 ---
 
@@ -410,7 +418,7 @@ content-factory-desktop/
 - AI 视频只生成、预览、下载，**不自动上传或发布到任何平台**；成片由用户手动发布
 - 视频成片必须保留「AI 生成 · 非实景画面」角标（`aiLabel` 默认 true），不得默认关闭
 - 视频和配音都是付费调用：UI 必须保留「试跑 1 个镜头」入口，完整生成前弹确认框；不要自动批量重试失败镜头
-- 不提交 `%APPDATA%\ai-content-factory\videos\` 下的片段、音频、成片或任务 JSON
+- 不提交 `workspace\videos\` 下的片段、音频、成片或任务 JSON（已在 `.gitignore`）
 
 ---
 
