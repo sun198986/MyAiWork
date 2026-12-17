@@ -691,6 +691,133 @@ function startServer() {
       return;
     }
 
+    // ── 剧本模块 ──
+    if (reqUrl.startsWith('/api/script/')) {
+      const pathname = reqUrl.split('?')[0];
+      const sendScriptJson = (statusCode, payload) => {
+        res.writeHead(statusCode, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify(payload));
+      };
+      let script;
+      try {
+        script = require('./scriptModule');
+      } catch (err) {
+        sendScriptJson(500, { error: err.message || '剧本模块加载失败' });
+        return;
+      }
+      if (pathname === '/api/script/draft' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => script.draftScript(body))
+          .then(result => sendScriptJson(200, result))
+          .catch(err => sendScriptJson(400, { error: err.message || '生成剧本初稿失败' }));
+        return;
+      }
+      if (pathname === '/api/script/polish' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => script.polishScript(body))
+          .then(result => sendScriptJson(200, result))
+          .catch(err => sendScriptJson(400, { error: err.message || '打磨剧本失败' }));
+        return;
+      }
+      sendScriptJson(404, { error: '未知剧本接口' });
+      return;
+    }
+
+    // ── AI 视频模块 ──
+    if (reqUrl.startsWith('/api/video/')) {
+      const pathname = reqUrl.split('?')[0];
+      const sendVideoJson = (statusCode, payload) => {
+        res.writeHead(statusCode, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify(payload));
+      };
+      let video;
+      try {
+        video = require('./videoModule');
+      } catch (err) {
+        sendVideoJson(500, { error: err.message || '视频模块加载失败' });
+        return;
+      }
+
+      if (pathname.startsWith('/api/video/files/') && req.method === 'GET') {
+        const rest = pathname.replace('/api/video/files/', '');
+        const slash = rest.indexOf('/');
+        if (slash <= 0) {
+          sendVideoJson(400, { error: '文件路径不合法' });
+          return;
+        }
+        let jobId;
+        let name;
+        try {
+          jobId = decodeURIComponent(rest.slice(0, slash));
+          name = decodeURIComponent(rest.slice(slash + 1));
+        } catch {
+          sendVideoJson(400, { error: '文件路径不合法' });
+          return;
+        }
+        video.sendVideoFile(req, res, jobId, name)
+          .catch(err => sendVideoJson(500, { error: err.message || '读取视频文件失败' }));
+        return;
+      }
+
+      if (pathname === '/api/video/plan' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => video.generatePlan(body))
+          .then(result => sendVideoJson(200, result))
+          .catch(err => sendVideoJson(400, { error: err.message || '生成分镜失败' }));
+        return;
+      }
+
+      if (pathname === '/api/video/plan-from-script' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => video.generatePlanFromScript(body))
+          .then(result => sendVideoJson(200, result))
+          .catch(err => sendVideoJson(400, { error: err.message || '从剧本拆解分镜失败' }));
+        return;
+      }
+
+      if (pathname === '/api/video/jobs' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => video.createJob(body))
+          .then(result => sendVideoJson(200, result))
+          .catch(err => sendVideoJson(400, { error: err.message || '创建视频任务失败' }));
+        return;
+      }
+
+      if (pathname === '/api/video/jobs' && req.method === 'GET') {
+        video.listJobs()
+          .then(result => sendVideoJson(200, result))
+          .catch(err => sendVideoJson(500, { error: err.message || '读取任务列表失败' }));
+        return;
+      }
+
+      const cancelMatch = pathname.match(/^\/api\/video\/jobs\/([^/]+)\/cancel$/);
+      if (cancelMatch && req.method === 'POST') {
+        video.cancelJob(decodeURIComponent(cancelMatch[1]))
+          .then(result => result ? sendVideoJson(200, result) : sendVideoJson(404, { error: '任务不存在' }))
+          .catch(err => sendVideoJson(400, { error: err.message || '取消任务失败' }));
+        return;
+      }
+
+      const jobMatch = pathname.match(/^\/api\/video\/jobs\/([^/]+)$/);
+      if (jobMatch && req.method === 'GET') {
+        video.getJob(decodeURIComponent(jobMatch[1]))
+          .then(result => result ? sendVideoJson(200, result) : sendVideoJson(404, { error: '任务不存在' }))
+          .catch(err => sendVideoJson(500, { error: err.message || '读取任务失败' }));
+        return;
+      }
+
+      sendVideoJson(404, { error: '未知视频接口' });
+      return;
+    }
+
     // ── API 代理：本地 magpie 网关（百炼 Token Plan）──
     if (reqUrl.startsWith('/api/llm')) {
       const target = reqUrl.replace('/api/llm', '');

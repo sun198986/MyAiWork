@@ -8,7 +8,8 @@ import {
   FireOutlined, EditOutlined, SettingOutlined,
   ThunderboltOutlined, ReloadOutlined, BookOutlined,
   RocketOutlined, UserOutlined, BulbOutlined, EnvironmentOutlined,
-  MessageOutlined, CalendarOutlined, CommentOutlined, WechatOutlined,
+  MessageOutlined, CalendarOutlined, CommentOutlined, WechatOutlined, VideoCameraOutlined,
+  ReadOutlined,
 } from '@ant-design/icons'
 import { HotTopicPanel } from './components/HotTopicPanel'
 import { TopicIdeaPanel } from './components/TopicIdeaPanel'
@@ -19,6 +20,8 @@ import { ArticlePanel } from './components/ArticlePanel'
 import { MicroPostWorkspace } from './components/MicroPostWorkspace'
 import { CommentAssistantPanel } from './components/CommentAssistantPanel'
 import { WechatPanel } from './components/WechatPanel'
+import { VideoPanel } from './components/VideoPanel'
+import { ScriptPanel } from './components/ScriptPanel'
 import { DailyWorkspace } from './components/DailyWorkspace'
 import { useAppTheme, THEME_PRESETS } from './theme'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
@@ -54,6 +57,7 @@ import { generateArticleImages } from './services/articleImages'
 import type { ArticleImage } from './services/articleImages'
 import type { Platform } from './services/hotTopics'
 import { generateArticle } from './services/generator'
+import type { VideoPlan } from './services/video'
 import type { HotTopic, Article, WritingStyle, ModelChoice } from './types'
 import { ENTERTAINMENT_KW } from './constants'
 
@@ -67,7 +71,7 @@ const PLATFORM_ICON: Record<Platform, string> = {
   '头条': '🔥', '微博': '💬', '抖音': '🎵', '知乎': '📘', 'B站': '📺',
 }
 
-type AppView = 'daily' | 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-micro' | 'toutiao-comment' | 'toutiao-local' | 'toutiao-account' | 'wechat'
+type AppView = 'daily' | 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-micro' | 'toutiao-comment' | 'toutiao-local' | 'toutiao-account' | 'wechat' | 'script' | 'video'
 
 const TOUTIAO_TABS: Array<{ view: AppView; label: string; icon: ReactNode }> = [
   { view: 'toutiao-hot', label: '头条热榜', icon: <FireOutlined /> },
@@ -87,6 +91,8 @@ const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
   'toutiao-local': { title: '本地投稿', subtitle: '头条本地频道，带同城话题' },
   'toutiao-account': { title: '账号与发布', subtitle: '头条号登录、发布进度与定时写稿' },
   wechat: { title: '公众号运营', subtitle: '选题、长文、排版和封面；发布由你在公众号后台完成' },
+  script: { title: '剧本工坊', subtitle: '上传或写主题，AI 出初稿并反复打磨；可拆成视频分镜' },
+  video: { title: 'AI 视频', subtitle: '脚本分镜、画面生成、配音合成；导出后手动发布' },
 }
 
 function NavItem({ icon, label, active, onClick }: {
@@ -131,6 +137,7 @@ export default function App() {
 
   // ── 页面导航 ──
   const [view, setView] = useState<AppView>('daily')
+  const [videoSeedPlan, setVideoSeedPlan] = useState<VideoPlan | null>(null)
   const viewRef = useRef<AppView>('daily')
   useEffect(() => { viewRef.current = view }, [view])
   // 头条模块记住上一次打开的子页面
@@ -315,6 +322,8 @@ export default function App() {
   const isHotView = view === 'hot' || view === 'toutiao-hot'
   const isToutiaoView = view.startsWith('toutiao-')
   const isWechatView = view === 'wechat'
+  const isScriptView = view === 'script'
+  const isVideoView = view === 'video'
 
   // 根据分类筛选话题
   const filteredTopics = useMemo(() => {
@@ -1431,6 +1440,18 @@ export default function App() {
               active={isWechatView}
               onClick={() => openView('wechat')}
             />
+            <NavItem
+              icon={<ReadOutlined />}
+              label="剧本"
+              active={isScriptView}
+              onClick={() => openView('script')}
+            />
+            <NavItem
+              icon={<VideoCameraOutlined />}
+              label="视频"
+              active={isVideoView}
+              onClick={() => openView('video')}
+            />
           </nav>
 
           <div style={{ flex: 1 }} />
@@ -1463,6 +1484,22 @@ export default function App() {
                     background: '#07c160',
                   }} />
                   <span>公众号 · 手动发布</span>
+                </>
+              ) : isScriptView ? (
+                <>
+                  <span style={{
+                    width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
+                    background: '#6d5df0',
+                  }} />
+                  <span>剧本工坊 · 本机草稿</span>
+                </>
+              ) : isVideoView ? (
+                <>
+                  <span style={{
+                    width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
+                    background: 'var(--primary)',
+                  }} />
+                  <span>AI 视频 · 本地合成</span>
                 </>
               ) : (
                 <>
@@ -1575,6 +1612,22 @@ export default function App() {
           />
         ) : view === 'wechat' ? (
           <WechatPanel apiKey={apiKey} model={model} />
+        ) : view === 'script' ? (
+          <ScriptPanel
+            apiKey={apiKey}
+            model={model}
+            onUseAsVideo={plan => {
+              setVideoSeedPlan(plan)
+              openView('video')
+            }}
+          />
+        ) : view === 'video' ? (
+          <VideoPanel
+            apiKey={apiKey}
+            model={model}
+            seedPlan={videoSeedPlan}
+            onSeedConsumed={() => setVideoSeedPlan(null)}
+          />
         ) : view === 'toutiao-micro' ? (
           <MicroPostWorkspace
             apiKey={apiKey}

@@ -26,3 +26,6 @@ toutiao-session.json
 
 # 本地运行日志
 content-factory-desktop/*.log
+
+# AI 视频生成物（片段、音频、成片、任务 JSON）
+workspace/videos/

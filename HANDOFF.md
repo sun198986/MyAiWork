@@ -1,9 +1,9 @@
 # AI 内容工厂 · 交接说明（HANDOFF）
 
-> 最后更新：2026-12-16<br>
-> 当前分支：`feat/comment-assistant`<br>
+> 最后更新：2026-12-17<br>
+> 当前分支：`feat/video-module`<br>
 > 对应功能提交：以 `git log -1 --oneline` 为准<br>
-> 维护约定：每次功能更新后同步更新本文件并推送（见第 13 节）
+> 维护约定：每次功能/代码改动必须同步更新本文件，并放在同一个提交（见第 13 节）
 
 这份文档用于在新电脑或新会话中快速恢复项目上下文。代码之外的关键约定、启动方式、数据位置和已知坑都写在下面。
 
@@ -27,8 +27,10 @@
 - **发布记录**：今日模块底部显示最近 10 条发布记录，包含平台、文章/微头条、属于哪一条（记录变化/生活经验/微头条）、标题、状态（待确认/已发布/失败）、来源（今日/定时）和时间
 - **半自动发布到头条号**：程序打开发布页并填入标题、正文、封面、配图；默认由用户在应用内点「确认发布」后，程序才代点平台发布按钮
 - **公众号模块**：按账号定位生成选题、写公众号长文、生成 900×383 首图 + 200×200 分享小图，支持复制排版、下载 HTML、保存本机草稿；个人订阅号不能认证，模块不自动群发，发布由用户在公众号后台完成
+- **AI 视频模块**：文字分镜 → Wan 3.0 逐镜头生成 5 秒竖屏片段 → qwen TTS 配音 → FFmpeg 合成 1080×1920 MP4（烧字幕、混音、AI 角标）；后台任务队列，支持试跑 1 个镜头、取消和下载；不自动发布
+- **剧本工坊**：上传 `.txt` / `.md` 剧本或写一个主题，AI 出初稿；用户可以持续写修改建议，AI 按建议反复打磨，旧版本自动留在历史版本；剧本可一键拆成视频分镜并跳到视频页；草稿只存本机 localStorage，不自动发布
 - 启动后驻留 Windows 任务栏托盘；关闭应用窗口后服务继续在后台运行，可从托盘重新打开或退出
-- 左侧图标导航：今日（今日一键创作）、热榜（全网热榜）、灵感（选题灵感）、头条（模块内标签：头条热榜、微头条、评论助手、本地投稿、账号与发布）、公众号（选题、写稿、封面、导出）
+- 左侧图标导航：今日（今日一键创作）、热榜（全网热榜）、灵感（选题灵感）、头条（模块内标签：头条热榜、微头条、评论助手、本地投稿、账号与发布）、公众号（选题、写稿、封面、导出）、剧本（上传/初稿/打磨/拆分镜）、视频（AI 分镜、片段生成、配音合成）
 - 5 套主题（经典蓝 / 葡萄紫 / 薄荷绿 / 暖阳橙 / 自定义取色），在「设置 → 界面主题」即时切换并保存在本机
 
 技术栈：Vite 4 + React 18 + TypeScript + Ant Design 5；Node.js 负责本地静态服务和 API；Playwright Core + 系统 Edge 负责封面/配图渲染和头条发布。
@@ -39,7 +41,7 @@
 
 ### 环境要求
 
-- Node.js 16.18+（建议 18 或 20）
+- Node.js 16.18+（建议 18 或 20；视频模块已用 `node-fetch` + `AbortController` 兼容 Node 16）
 - Microsoft Edge（封面、配图、发布都通过 `channel: 'msedge'` 调用系统 Edge）
 - 本地 magpie 网关运行在 `http://127.0.0.1:3425`
 
@@ -94,6 +96,31 @@ http://127.0.0.1:3425/v1/chat/completions
 
 新电脑必须自行安装并启动 magpie，否则生成文章会报“本地网关未运行”。
 
+### 语音与视频模型（2026-12-17 已接入 AI 视频模块）
+
+- 语音合成：`bailian-token-plan/qwen-audio-3.0-tts-plus`
+  - `/v1/models` 不会列出 speech 模型，但按精确 ID 查询存在，`kind: "speech"`，原生端点 `/v1/audio/speech`
+  - 请求：`POST http://127.0.0.1:3425/v1/audio/speech`，body 至少 `{ model, input, response_format: "mp3" }`；不传 `voice` 使用默认音色
+  - 已验证短中文返回 `200 audio/mpeg`，MP3 文件有效；`voice: Cherry/Ethan` 会报 `Please ensure input text is valid`，MVP 不传 voice
+- 视频生成：`bailian-token-plan/wan3.0-video`
+  - 网关提供 OpenAI 风格异步接口：`POST /v1/videos`、`GET /v1/videos/{id}`、`GET /v1/videos/{id}/content`
+  - 已烟测：body `{ model, prompt, size: "720x1280", seconds: "5" }` 返回 `status: queued` 和 `id`；轮询到 `completed` 后 `/content` 返回 MP4（720×1280、5.04 秒、H.264 + AAC）
+  - `seconds` 必须是 ≥1 的整数（字符串可接受）；`size` 不严格校验，传非标准尺寸会被模型换成最近的合法尺寸
+  - 视频模型只能选视频类模型：qwen4-max 等文本模型会返回 `can't make videos`；`bailian-token-plan/happywan` 也是候选
+  - 网关没有取消接口（`DELETE`/`/cancel` 都是 404）；任务一旦提交就会继续跑，UI 的「取消」只停止后续镜头和合成，不能退已提交的远程任务
+- 实现文件：`videoModule.js`（分镜、TTS、视频任务、FFmpeg）、`src/components/VideoPanel.tsx`、`src/services/video.ts`
+- 链路：LLM 分镜 → 并行 TTS → 逐镜头 `/v1/videos` 异步轮询 → 下载片段 → FFmpeg 统一 1080×1920 → concat + ASS 字幕 + AAC 混音 → `final.mp4`
+- 视频任务必须异步轮询，不能复用现有同步 `/api/llm` 代理；任务持久化在仓库根目录 `workspace\videos\jobs\`（已 gitignore），服务重启会把未完成任务标记为失败
+- 可用 `CF_VIDEO_DIR` 覆盖视频数据目录；默认不放在 `%APPDATA%`，方便直接在 workspace 里查看片段和成片
+
+### 剧本模块（2026-12-17）
+
+- 文本模型与文章相同：`qwen4-max` / `deepseek-flash`，走本地 magpie `/v1/chat/completions`
+- `scriptModule.js` 负责两件事：`draftScript`（主题 → 初稿）和 `polishScript`（现有剧本 + 用户建议 → 新版本）
+- 初稿建议格式为 `场景 1｜地点/时间`、`画面：`、`声音：`、`台词/旁白：`；打磨只改表达，不改变事实和场景顺序
+- 初稿 `max_tokens: 16000`、温度 0.85；打磨 `max_tokens: 32000`、温度 0.75。DeepSeek 的 reasoning 也计入 completion tokens，给少了会得到空正文或截断。JSON 解析失败时 `requestJson()` 会自动把 token 上限提高约 1.35 倍、降低温度并加严“只输出完整 JSON”的指令重试一次；仍失败才把错误返回给前端
+- 拆视频分镜复用 `videoModule.generatePlanFromScript`，给 `max_tokens: 10000`；输出会经过 `normalizePlan()` 和 `cleanNarration()`，去掉“店员：”“他：”这类说话人标签和括号动作提示，避免 TTS 直接念出来
+
 ### 文章语言风格
 
 `generator.ts` 的 `SYSTEM_PROMPT` 要求所有文章用日常口语写，像跟朋友聊天：
@@ -120,6 +147,8 @@ content-factory-desktop/
 ├─ commentChecks.js         # 评论填入前本地检查：长度、广告/联系方式、重复历史
 ├─ commentPublisher.js      # 评论半自动填入：打开帖子、写进评论框、绝不点发送
 ├─ toutiaoPublisher.js      # 头条号登录、打开发布页、填内容、传封面/配图
+├─ videoModule.js           # AI 视频：分镜、TTS、视频任务轮询、FFmpeg 合成、任务持久化；含剧本拆分镜
+├─ scriptModule.js          # 剧本：主题写初稿、按建议反复打磨（只调用文本模型）
 ├─ src/
 │  ├─ App.tsx               # 全局状态、生成流程、发布流程
 │  ├─ theme.tsx             # 主题色、Ant Design ConfigProvider、CSS 变量
@@ -130,6 +159,8 @@ content-factory-desktop/
 │  │  ├─ MicroPostWorkspace.tsx # 日常微头条：今日生活感悟一键流、3 条备选、编辑与发布
 │  │  ├─ CommentAssistantPanel.tsx # 评论助手：读文章/粘正文，生成草稿，检查后一键填入评论框（不发送）
 │  │  ├─ WechatPanel.tsx    # 公众号：账号定位、选题、长文、封面、排版预览、复制/导出、本机草稿
+│  │  ├─ VideoPanel.tsx     # AI 视频：主题/口吻/镜头数、分镜编辑、任务进度、成片预览与下载
+│  │  ├─ ScriptPanel.tsx    # 剧本工坊：上传/主题初稿、继续打磨、历史版本、拆分镜并跳视频
 │  │  ├─ ToutiaoAccountPanel.tsx # 头条号登录、发布进度、定时写稿
 │  │  ├─ HotTopicPanel.tsx
 │  │  ├─ TopicIdeaPanel.tsx
@@ -147,6 +178,8 @@ content-factory-desktop/
 │     ├─ commentDrafts.ts   # 评论助手：读取/生成/本地检查/语义检查/填入 API 客户端
 │     ├─ wechat.ts          # 公众号选题/长文生成、账号定位与提示词
 │     ├─ wechatCover.ts     # 公众号封面 API 客户端
+│     ├─ video.ts           # AI 视频 API 客户端（分镜/任务/历史任务/取消/从剧本分镜）
+│     ├─ script.ts          # 剧本 API 客户端 + localStorage 草稿/当前剧本
 │     ├─ publisher.ts       # 发布 API 客户端 + Markdown 转纯文本
 │     ├─ localFeed.ts       # 头条本地频道
 │     ├─ localActivity.ts   # 「用心记录，从你的城市开始」活动任务与话题
@@ -168,6 +201,15 @@ content-factory-desktop/
 | `GET /api/article-images/file/<name>` | 读取配图 PNG |
 | `POST /api/wechat-cover/generate` | 生成公众号首图 900×383 + 分享小图 200×200 |
 | `GET /api/wechat-cover/file/<name>` | 读取公众号封面 PNG |
+| `POST /api/script/draft` | 按主题/类型/时长生成剧本初稿（只调用文本模型） |
+| `POST /api/script/polish` | 按当前剧本 + 用户建议打磨出新版本，返回改动说明 |
+| `POST /api/video/plan` | 生成视频分镜（只调用文本模型） |
+| `POST /api/video/plan-from-script` | 读取剧本内容，拆成视频分镜，走 `videoModule.generatePlanFromScript` |
+| `POST /api/video/jobs` | 创建 AI 视频任务，立即返回 job；后台执行 TTS/视频/合成 |
+| `GET /api/video/jobs` | 最近 20 个视频任务（页面重开时恢复最近任务） |
+| `GET /api/video/jobs/<id>` | 读取单个任务进度和片段地址 |
+| `POST /api/video/jobs/<id>/cancel` | 标记取消；不撤销已提交的远程视频任务 |
+| `GET /api/video/files/<jobId>/<name>` | 读取片段/音频/成片，支持 Range |
 | `POST /api/comment/extract` | 读取头条正文/话题帖子，并补每条帖子的评论数、点赞数和热度；只接受 `toutiao.com` 链接 |
 | `GET /api/comment/last` | 返回最近一次读取的评论链接，前端打开评论助手时自动预填 |
 | `POST /api/comment/check` | 填入前本地检查：长度、联系方式/广告词、重复历史；不联网 |
@@ -203,11 +245,27 @@ content-factory-desktop/
 └─ last-micro-publish-result.png # 微头条确认发布后的截图
 ```
 
+AI 视频生成物单独放在代码 workspace 下，不进 `%APPDATA%`，也不提交：
+
+```
+workspace\videos\
+├─ jobs\<id>\              # job.json、clip-*.mp4、audio-*.mp3、final.mp4、work\
+└─ samples\                # 手动放进去的演示/检查用成片
+```
+
+剧本草稿只存在浏览器 localStorage，不写入 workspace：
+
+- `cf_scripts_v1`：剧本项目列表，每个项目最多保留 12 个历史版本
+- `cf_script_active`：当前选中的剧本 ID
+- `cf_script_current`：当前剧本标题和正文，视频页「从当前剧本生成分镜」直接读它
+
+换电脑或清浏览器缓存后剧本不会保留；需要备份时用剧本页的「下载」导出 `.txt`。
+
 ### 迁移时
 
-- **可以复制**：`covers\`、`article-images\`（想保留已生成图片时）
+- **可以复制**：`covers\`、`article-images\`（想保留已生成图片时）、`workspace\videos\`（想保留成片和任务时）
 - **不建议复制**：`toutiao-session.json`。新电脑重新扫码登录更安全。
-- **不会随仓库走**：上面的数据目录、浏览器 localStorage 里的模型/风格/Token 设置。
+- **不会随仓库走**：上面的数据目录、`workspace\videos\`、浏览器 localStorage 里的模型/风格/Token 设置。
 
 ---
 
@@ -380,6 +438,13 @@ content-factory-desktop/
 - 评论助手可以生成、编辑、复制草稿，也可以**只填入评论框**；**不得点发送、不得批量刷评论**。`commentPublisher.js` 只允许填充，不包含任何发送/回车逻辑
 - 评论填入前必须过检查：拦截项服务端 409，提醒项需用户二次确认；`/api/comment/prepare` 只接受 `https://www.toutiao.com/w/<数字>/` 单帖链接
 - `/api/comment/extract` 只接受 `toutiao.com` 域名，防止被当成任意 URL 代理；`/api/comment/prepare` 同样只允许单条头条帖子
+- AI 视频只生成、预览、下载，**不自动上传或发布到任何平台**；成片由用户手动发布
+- 视频成片必须保留「AI 生成 · 非实景画面」角标（`aiLabel` 默认 true），不得默认关闭
+- 视频和配音都是付费调用：UI 必须保留「试跑 1 个镜头」入口，完整生成前弹确认框；不要自动批量重试失败镜头
+- 不提交 `workspace\videos\` 下的片段、音频、成片或任务 JSON（已在 `.gitignore`）
+- 剧本工坊只能上传本机文本剧本（`.txt` / `.md`，前端限制 300KB、正文截取 16000 字）；不上传第三方受版权保护的剧本，不把剧本内容发到除本地 magpie 之外的任何服务
+- 剧本打磨和「拆成视频分镜」会调用文本模型，按次计费；不自动生成视频、不自动发布，拆完分镜仍由用户确认后再试跑/生成成片
+- 剧本草稿只在浏览器 localStorage，不提交、不同步；不要写进 `workspace` 或仓库
 
 ---
 
@@ -419,7 +484,7 @@ content-factory-desktop/
    托盘由 `tray.ps1` 通过 `System.Windows.Forms.NotifyIcon` 创建，`start.js` 用 `-EncodedCommand` 启动它，避免中文乱码。托盘进程会监视父进程 PID，Node 退出后自动清理。若任务栏开启了自动隐藏，或图标被收进 `^` 溢出区，需要先展开/拖出任务栏才能看到。
 
 12. **页面导航集中在 App.tsx 的 AppView**
-   `view` 取 `daily` / `hot` / `idea` / `toutiao-hot` / `toutiao-micro` / `toutiao-local` / `toutiao-account`。左侧只有「今日 / 热榜 / 灵感 / 头条」四个入口，所有 `toutiao-*` 都归在「头条」模块下，通过 Header 里的标签切换；`lastToutiaoView` 记住上次打开的子页。新增头条子页时，把标签加进 `TOUTIAO_TABS` 并更新 `VIEW_META`。头条热榜固定用 `activePlatform = '头条'`，不要直接依赖 `platform` 状态。
+   `view` 取 `daily` / `hot` / `idea` / `toutiao-*` / `wechat` / `script` / `video`。左侧入口依次是「今日 / 热榜 / 灵感 / 头条 / 公众号 / 剧本 / 视频」，所有 `toutiao-*` 都归在「头条」模块下，通过 Header 里的标签切换；`lastToutiaoView` 记住上次打开的子页。新增头条子页时，把标签加进 `TOUTIAO_TABS` 并更新 `VIEW_META`。新增一级页面时同时更新 `AppView`、`VIEW_META`、侧栏 `NavItem` 和渲染分支。头条热榜固定用 `activePlatform = '头条'`，不要直接依赖 `platform` 状态。
 
 13. **视觉规范由 CSS 变量驱动**
    `theme.tsx` 定义 4 套预设主题和 1 个自定义主题，`AppThemeProvider` 会写入 `--primary`、`--primary-2`、`--primary-dark`、`--primary-ink`、`--primary-soft`、`--primary-soft-2`、`--primary-softer`、`--primary-shadow`、`--primary-shadow-soft`、`--app-bg`、`--bg-glow` 到 `document.documentElement`（浅色由 `color-mix` 从主色推导，自定义颜色也能自动配套）。自定义颜色保存在 `localStorage.cf_theme_custom`，当前主题保存在 `cf_theme`。Ant Design 的主色、字号、圆角和控件高度通过 ConfigProvider 同步。
@@ -483,6 +548,31 @@ content-factory-desktop/
 29. **DeepSeek V4.1 Flash 的 reasoning 也占 completion_tokens**
    网关返回的 `reasoning_content` 计入 `completion_tokens`。公众号选题如果只给 2600 tokens，JSON 会在 `"content"` 中间被截断（`finish_reason: "length"`），前端只报「AI 返回的选题格式不对」；正文同理。当前选题给 `max_tokens: 8000`、120 秒超时，正文给 `20000`、180 秒超时。遇到「格式不对 / 正文太短」时先看 `finish_reason` 和 `reasoning_content` 长度，不要先改提示词。
 
+30. **AI 视频是完整付费链路，不要自动重试**
+   `/api/video/jobs` 创建后会立即在后台跑：每个镜头 1 次 TTS + 1 次视频模型，最后 1 次 FFmpeg。视频模型一次 5 秒片段约几十秒到几分钟；失败时 `runJob` 会标记失败并保留已生成片段，但**不会自动重试**，以免重复扣费。UI 的「取消」只能阻止后续镜头/合成，网关没有远程取消接口，已提交的视频任务仍会跑完。完整生成前必须弹出费用确认；默认建议先「试跑 1 个镜头」。
+
+31. **视频接口参数与返回**
+   `POST /v1/videos` 实测接受 `{ model, prompt, size: "720x1280", seconds: "5" }`，返回 `{ id, status: "queued", progress }`；轮询 `GET /v1/videos/{id}`，完成状态是 `completed`，进度可能长时间停在 0，完成后直接到 100；下载走 `GET /v1/videos/{id}/content`。不要传 `n: 0` 或非标准 `size`（网关不校验，但模型会产出别的尺寸，合成时会被裁切）。文本模型不能用于视频，网关会返回 `can't make videos`。`wan3.0-video` 是目前验证可用的百炼视频模型。
+
+32. **FFmpeg / ffprobe 由 npm 静态包提供**
+   `ffmpeg-static` 和 `ffprobe-static` 已加入依赖，不要假设系统 PATH 里有 ffmpeg。Windows 路径分别是 `node_modules/ffmpeg-static/ffmpeg.exe` 和 `node_modules/ffprobe-static/bin/win32/x64/ffprobe.exe`。若以后打包 Electron，需要把这两个二进制从 asar 解包（`asarUnpack`），否则子进程无法执行。合成时统一用 `cwd: job.dir` + 相对文件名，避免 Windows 中文路径和盘符冒号导致 `subtitles`/`concat` 滤镜解析失败。
+
+33. **字幕用 ASS，不用 SRT + force_style**
+   `videoModule.js` 动态生成 `captions.ass`，显式写 `PlayResX: 1080 / PlayResY: 1920`，字号和边距按像素控制，中文用 `Microsoft YaHei`。改字幕样式时改 `buildAss()` 的 Style 行；不要把 `FontSize` 当成 SRT 的 force_style 字号来理解。AI 角标是左上角 Label 样式，`aiLabel !== false` 时写入；字号/透明度调整要保持可读。
+
+34. **视频任务只持久化公开字段**
+   `job.json` 用 `publicJob()` 写入，会剥掉 `audioPath` / `videoPath` / `taskId`，因此服务重启后只能看到已完成文件和状态，不能从中断点续跑；启动时 `loadJobs()` 会把 running/queued/composing 的任务改成「服务重启，任务已中断」。`saveJob` 已按 jobId 串行写，避免多个轮询回调同时写坏 JSON；不要改回无队列的 `writeFile`。视频文件路由支持 Range，静态文件服务器本身不支持，所以必须走 `/api/video/files/...`。
+
+35. **剧本类 JSON 输出要给足 token，并准备重试**
+   `generatePlanFromScript` 的输出是完整分镜 JSON，每个镜头还带较长的 `visualPrompt`，剧本初稿/打磨的输出也可能很长。DeepSeek V4.1 Flash 的 reasoning 也计入 completion tokens；实测只给 4000 时，网关报 `an empty reply ... whole output spent on reasoning`，HTTP 400。现在 `videoModule.callLlm` 支持传入 `maxTokens`，剧本拆分镜固定 `10000`；改小之前先看 `finish_reason` 和 `reasoning_content`，不要先反复改提示词。
+   `scriptModule.js` 的初稿给 `16000`、打磨给 `32000`；`extractJson()` 用括号配对扫描而不是 `lastIndexOf('}')`，能处理 JSON 后面还跟解释文字的情况。若模型仍返回截断/非 JSON，`requestJson()` 会自动重试一次（token 上限 ×1.35、温度降低、提示词更严格），并在服务端日志打印 `finish_reason`。前端若看到“生成初稿失败 / 打磨剧本失败：模型返回的 JSON 不完整”，先看服务端这条日志；不要只让用户反复点按钮。
+
+36. **分镜 narration 会直接进 TTS**
+   `normalizePlan()` 对每个镜头的 `narration` 调用 `cleanNarration()`，去掉括号里的动作/表情提示，以及句子开头的“店员：”“他：”“旁白：”等说话人标签；提示词也明确要求把对白改写成自然口播。否则 TTS 会把标签念出来。改分镜提示词或 `normalizePlan()` 后，用 `/api/video/plan-from-script` 跑一段带对白的剧本，检查 `narration` 中是否还有冒号标签。
+
+37. **剧本草稿是本机浏览器数据**
+   `ScriptPanel` 每 500ms 自动把当前标题/正文/主题/类型/时长写入 `cf_scripts_v1`，并同步 `cf_script_current` 给视频页读取；每个项目最多保留 12 个历史版本。上传只接受 `.txt` / `.md`，前端 300KB 上限、正文截取 16000 字；服务端打磨/拆分镜接受 20–16000 字。`saveScriptProjects()` 遇到 localStorage 容量不足时，会先保留当前项目、清掉旧项目的历史版本再重试；不要静默丢掉当前正文。不要把这些草稿改成提交到服务端文件或仓库；删除浏览器数据会一起丢失，重要剧本先「下载」备份。
+
 ---
 
 ## 11. 当前已完成功能
@@ -512,6 +602,15 @@ content-factory-desktop/
 - 评论助手：粘贴头条文章链接或正文，按「大白话、实在话」口吻生成 3 条评论草稿，可编辑、复制；「你问我答」话题页会按评论/点赞热度排序，并可只看提问；可一键填入评论框，填入前做长度/广告词/重复/跑题检查，**只填入、不发送**
 - 公众号模块：按账号定位和「我的性格/日常说话」生成男性第一人称、聊家常式选题和 1200-1800 字分段文章（`## 副标题`），生成 900×383 首图和 200×200 分享小图；支持发布前检查、复制排版、复制 Markdown、下载 HTML、下载封面、保存本机草稿
 - 公众号发布边界：个人订阅号不能认证，模块不自动群发；只提供「打开公众号后台」入口，标题、正文、封面上传和最终群发由用户手动完成
+- AI 视频：输入主题/口吻/镜头数，生成 3-6 个镜头分镜，可逐个修改口播、字幕和画面描述
+- AI 视频任务：TTS 配音 + Wan 3.0 逐镜头生成 5 秒竖屏片段，服务端异步轮询，支持进度、取消、试跑 1 个镜头
+- AI 视频合成：FFmpeg 统一 1080×1920、拼接片段、烧录 ASS 字幕、混入配音、加「AI 生成 · 非实景画面」角标，输出 MP4
+- AI 视频导出：成片和单镜头片段可在页面预览/下载；页面重开时恢复最近后台任务或 24 小时内的成片
+- AI 视频边界：不自动发布、不上传平台、不自动重试失败镜头；任务数据和生成物只存在本机
+- 剧本工坊：上传 `.txt` / `.md` 剧本，或写主题让 AI 出初稿；支持类型/时长选择、编辑、复制、下载、本机保存
+- 剧本打磨：可以针对开头、台词、节奏等写修改建议，AI 按建议继续改；每次打磨前自动存历史版本，可恢复
+- 剧本拆分镜：一键把当前剧本拆成 4 个视频镜头并跳到「视频」页，视频页也可以随时「从当前剧本生成分镜」； narration 会清理说话人标签，避免 TTS 念出“店员：”
+- 剧本边界：草稿只在 localStorage，不上传平台、不自动生成视频；拆分镜和后续视频生成仍按次计费，由用户确认
 - 今日一键创作（默认首页）：每天固定记录当地变化 / 本地生活经验两篇文章 + 今日微头条一条，一条按钮依次完成生成、检查、封面配图、活动关联和填入发布页
 - 今日角度去重：本机记录用过的角度，自动避开最近发布过的选题；当天还没生成过时可「换一组角度」
 - 今日流程默认受发布确认约束：填好后显示「确认发布」，只有应用内二次确认才提交，「放弃本次」会关闭发布窗口
@@ -520,7 +619,7 @@ content-factory-desktop/
 - 今日定时发布（默认关闭，三条各自 20:00 / 21:00 / 22:00 可调，错过当天补发；需开启自动发布并保持应用窗口打开）
 - 手动批量发布：定时关闭时一个按钮发 3 条；已发布/待确认跳过，失败的重试
 - 发布记录：平台、类型、属于哪一条、标题、状态、来源、时间，最近 10 条
-- 左侧图标导航：「今日」一键创作，「热榜」全网热榜，「灵感」选题灵感，「头条」一个模块集中头条热榜、微头条、评论助手、本地投稿、账号与发布
+- 左侧图标导航：「今日」一键创作，「热榜」全网热榜，「灵感」选题灵感，「头条」一个模块集中头条热榜、微头条、评论助手、本地投稿、账号与发布，「公众号」长文与封面，「剧本」初稿/打磨/拆分镜，「视频」AI 分镜与成片
 - 头条模块：左侧只保留一个「头条」入口，模块内用标签切换五个子页，重新进入会回到上次看的子页
 - 仿企业后台的卡片式布局：浅色背景、白色圆角卡片、图标侧栏
 - 5 套主题：经典蓝、葡萄紫、薄荷绿、暖阳橙，以及可自由取色的「自定义」，设置内即时切换并持久化
@@ -533,7 +632,7 @@ content-factory-desktop/
 
 在新电脑开新会话时，可以直接说：
 
-> 项目在 `content-factory-desktop`，分支 `master`。这是一个本地 AI 内容工厂，使用本地 magpie 网关，头条号默认半自动发布：自动填标题/正文/封面/配图，用户在应用内点「确认发布」后才代点平台发布；只有用户手动开启「自动发布」开关后，今日一键创作才会自动提交。先读 `HANDOFF.md` 和 `content-factory-desktop/start.js`。
+> 项目在 `content-factory-desktop`，当前开发分支 `feat/video-module`（合入后用 `master`）。这是一个本地 AI 内容工厂，使用本地 magpie 网关，头条号默认半自动发布：自动填标题/正文/封面/配图，用户在应用内点「确认发布」后才代点平台发布；只有用户手动开启「自动发布」开关后，今日一键创作才会自动提交。剧本工坊支持上传/主题初稿、按建议反复打磨，并可一键拆成视频分镜；草稿只在本机 localStorage。AI 视频模块走「分镜 → Wan 3.0 片段 → TTS → FFmpeg 合成」，只导出不发布。先读 `HANDOFF.md`、`content-factory-desktop/start.js`、`scriptModule.js` 和 `videoModule.js`。
 
 这样即使聊天记录没有同步，也能快速接上项目上下文。
 
@@ -543,11 +642,11 @@ content-factory-desktop/
 
 本文件是跨设备恢复上下文的唯一入口，必须随代码一起维护：
 
-1. **每次功能更新或修复后**，同步更新本文件，至少检查：
+1. **每次功能/代码改动必须同步更新本文件**，至少检查：
    - 第 11 节“当前已完成功能”
    - 第 4 节目录结构、第 5 节 API
-   - 启动步骤、依赖、已知坑、安全边界
+   - 启动步骤、依赖、模型、已知坑、安全边界
 2. 更新顶部“最后更新”和“当前分支”；功能大改时更新“对应功能提交”。
-3. 与代码一起 `commit + push`，或紧接着单独提交一个 `docs:` commit。
-4. 不写入 API Key、Cookie、`toutiao-session.json`、`last-publish.png` 等敏感内容。
+3. 与代码放在**同一个 commit**，不要等最后再补。纯探索/烟测没有代码改动时，也要把已验证的结论补进对应章节。
+4. 不写入 API Key、Cookie、`toutiao-session.json`、`last-publish.png`、测试音频/视频等运行数据。
 5. 新电脑拉取仓库后，先读本文件第 2、3、10、12 节再开始开发。
