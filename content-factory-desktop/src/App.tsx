@@ -57,6 +57,7 @@ import { generateArticleImages } from './services/articleImages'
 import type { ArticleImage } from './services/articleImages'
 import type { Platform } from './services/hotTopics'
 import { generateArticle } from './services/generator'
+import { archiveDocument } from './services/documents'
 import type { VideoPlan } from './services/video'
 import type { HotTopic, Article, WritingStyle, ModelChoice } from './types'
 import { ENTERTAINMENT_KW } from './constants'
@@ -491,6 +492,30 @@ export default function App() {
     loadTopics(platform, !hotView)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [platform])
+
+  // 生成的文章自动归档到仓库内 workspace/documents/articles/
+  useEffect(() => {
+    if (!article || article.error) return
+    const timer = window.setTimeout(() => {
+      void archiveDocument({
+        kind: 'articles',
+        id: `article-${article.createdAt || article.title}`,
+        title: article.title,
+        content: article.content,
+        meta: {
+          style: article.style,
+          topic: article.topic,
+          source: article.source,
+          model: article.model,
+          hotValue: article.hotValue,
+          localCity: article.localCity || '',
+          activity: article.activity?.name || '',
+          createdAt: article.createdAt,
+        },
+      })
+    }, 1200)
+    return () => window.clearTimeout(timer)
+  }, [article])
 
   // 保存设置
   const saveSettings = useCallback(() => {

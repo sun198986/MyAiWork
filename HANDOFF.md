@@ -1,7 +1,7 @@
 # AI 内容工厂 · 交接说明（HANDOFF）
 
 > 最后更新：2026-12-17<br>
-> 当前分支：`feat/video-module`<br>
+> 当前分支：`feat/document-archive`<br>
 > 对应功能提交：以 `git log -1 --oneline` 为准<br>
 > 维护约定：每次功能/代码改动必须同步更新本文件，并放在同一个提交（见第 13 节）
 
@@ -28,7 +28,8 @@
 - **半自动发布到头条号**：程序打开发布页并填入标题、正文、封面、配图；默认由用户在应用内点「确认发布」后，程序才代点平台发布按钮
 - **公众号模块**：按账号定位生成选题、写公众号长文、生成 900×383 首图 + 200×200 分享小图，支持复制排版、下载 HTML、保存本机草稿；个人订阅号不能认证，模块不自动群发，发布由用户在公众号后台完成
 - **AI 视频模块**：文字分镜 → Wan 3.0 逐镜头生成 5 秒竖屏片段 → qwen TTS 配音 → FFmpeg 合成 1080×1920 MP4（烧字幕、混音、AI 角标）；后台任务队列，支持试跑 1 个镜头、取消和下载；不自动发布
-- **剧本工坊**：上传 `.txt` / `.md` 剧本或写一个主题，AI 出初稿；用户可以持续写修改建议，AI 按建议反复打磨，旧版本自动留在历史版本；剧本可一键拆成视频分镜并跳到视频页；草稿只存本机 localStorage，不自动发布
+- **剧本工坊**：上传 `.txt` / `.md` 剧本或写一个主题，AI 出初稿；用户可以持续写修改建议，AI 按建议反复打磨，旧版本自动留在历史版本；剧本可一键拆成视频分镜并跳到视频页；草稿同时存本机 localStorage 和 `workspace/documents/scripts/`，不自动发布
+- **文档归档**：上传/生成的剧本、头条文章、公众号文章、微头条、评论草稿和视频分镜会自动写入 `workspace/documents/`，该目录故意不加入 `.gitignore`，随代码提交到 GitHub；视频/音频/图片/登录态仍不提交
 - 启动后驻留 Windows 任务栏托盘；关闭应用窗口后服务继续在后台运行，可从托盘重新打开或退出
 - 左侧图标导航：今日（今日一键创作）、热榜（全网热榜）、灵感（选题灵感）、头条（模块内标签：头条热榜、微头条、评论助手、本地投稿、账号与发布）、公众号（选题、写稿、封面、导出）、剧本（上传/初稿/打磨/拆分镜）、视频（AI 分镜、片段生成、配音合成）
 - 5 套主题（经典蓝 / 葡萄紫 / 薄荷绿 / 暖阳橙 / 自定义取色），在「设置 → 界面主题」即时切换并保存在本机
@@ -149,6 +150,7 @@ content-factory-desktop/
 ├─ toutiaoPublisher.js      # 头条号登录、打开发布页、填内容、传封面/配图
 ├─ videoModule.js           # AI 视频：分镜、TTS、视频任务轮询、FFmpeg 合成、任务持久化；含剧本拆分镜
 ├─ scriptModule.js          # 剧本：主题写初稿、按建议反复打磨（只调用文本模型）
+├─ documentModule.js        # 文档归档：把文字文档写入 workspace/documents，白名单类型、路径安全
 ├─ src/
 │  ├─ App.tsx               # 全局状态、生成流程、发布流程
 │  ├─ theme.tsx             # 主题色、Ant Design ConfigProvider、CSS 变量
@@ -180,6 +182,7 @@ content-factory-desktop/
 │     ├─ wechatCover.ts     # 公众号封面 API 客户端
 │     ├─ video.ts           # AI 视频 API 客户端（分镜/任务/历史任务/取消/从剧本分镜）
 │     ├─ script.ts          # 剧本 API 客户端 + localStorage 草稿/当前剧本
+│     ├─ documents.ts       # 文档归档 API 客户端（自动写入 workspace/documents）
 │     ├─ publisher.ts       # 发布 API 客户端 + Markdown 转纯文本
 │     ├─ localFeed.ts       # 头条本地频道
 │     ├─ localActivity.ts   # 「用心记录，从你的城市开始」活动任务与话题
@@ -201,6 +204,8 @@ content-factory-desktop/
 | `GET /api/article-images/file/<name>` | 读取配图 PNG |
 | `POST /api/wechat-cover/generate` | 生成公众号首图 900×383 + 分享小图 200×200 |
 | `GET /api/wechat-cover/file/<name>` | 读取公众号封面 PNG |
+| `POST /api/documents/save` | 归档文字文档到 `workspace/documents/<kind>/`；只接受白名单类型和文本内容 |
+| `GET /api/documents/list?kind=` | 列出已归档文档（路径、大小、更新时间） |
 | `POST /api/script/draft` | 按主题/类型/时长生成剧本初稿（只调用文本模型） |
 | `POST /api/script/polish` | 按当前剧本 + 用户建议打磨出新版本，返回改动说明 |
 | `POST /api/video/plan` | 生成视频分镜（只调用文本模型） |
@@ -253,19 +258,35 @@ workspace\videos\
 └─ samples\                # 手动放进去的演示/检查用成片
 ```
 
-剧本草稿只存在浏览器 localStorage，不写入 workspace：
+文字文档统一归档到仓库内（**故意不 gitignore，随代码提交到 GitHub**）：
 
-- `cf_scripts_v1`：剧本项目列表，每个项目最多保留 12 个历史版本
-- `cf_script_active`：当前选中的剧本 ID
-- `cf_script_current`：当前剧本标题和正文，视频页「从当前剧本生成分镜」直接读它
+```
+workspace\documents\
+├─ README.md               # 归档说明和公开仓库提醒
+├─ scripts\                # 上传/生成的剧本
+├─ articles\               # 头条文章
+├─ wechat\                 # 公众号文章
+├─ micro-posts\            # 微头条
+├─ comments\               # 评论助手草稿
+└─ video-plans\            # 视频分镜方案
+```
 
-换电脑或清浏览器缓存后剧本不会保留；需要备份时用剧本页的「下载」导出 `.txt`。
+- 文件名默认用稳定 ID（剧本 ID、文章 `createdAt`、微头条 ID 等），重复编辑会覆盖同一份文档，不产生大量副本
+- Markdown 文件带 frontmatter（`kind` / `id` / `title` / `updatedAt` / `meta.*`），正文在 frontmatter 之后
+- 可用 `CF_DOCS_DIR` 覆盖归档目录；默认必须是仓库内路径才能随 Git 提交
+- 剧本编辑器同时保留 localStorage，便于页面即时恢复：
+  - `cf_scripts_v1`：剧本项目列表，每个项目最多保留 12 个历史版本
+  - `cf_script_active`：当前选中的剧本 ID
+  - `cf_script_current`：当前剧本标题和正文，视频页「从当前剧本生成分镜」直接读它
+
+换电脑后 `workspace/documents/` 会随仓库拉取；剧本页的历史版本仍只在本机 localStorage，需保留历史时可下载 `.txt` 备份。
 
 ### 迁移时
 
+- **随仓库走**：`workspace/documents/` 下的文字文档
 - **可以复制**：`covers\`、`article-images\`（想保留已生成图片时）、`workspace\videos\`（想保留成片和任务时）
 - **不建议复制**：`toutiao-session.json`。新电脑重新扫码登录更安全。
-- **不会随仓库走**：上面的数据目录、`workspace\videos\`、浏览器 localStorage 里的模型/风格/Token 设置。
+- **不会随仓库走**：上面的 `%APPDATA%` 数据目录、`workspace\videos\`、浏览器 localStorage 里的模型/风格/Token 设置和剧本历史版本。
 
 ---
 
@@ -444,7 +465,11 @@ workspace\videos\
 - 不提交 `workspace\videos\` 下的片段、音频、成片或任务 JSON（已在 `.gitignore`）
 - 剧本工坊只能上传本机文本剧本（`.txt` / `.md`，前端限制 300KB、正文截取 16000 字）；不上传第三方受版权保护的剧本，不把剧本内容发到除本地 magpie 之外的任何服务
 - 剧本打磨和「拆成视频分镜」会调用文本模型，按次计费；不自动生成视频、不自动发布，拆完分镜仍由用户确认后再试跑/生成成片
-- 剧本草稿只在浏览器 localStorage，不提交、不同步；不要写进 `workspace` 或仓库
+- 用户明确要求：上传/生成的**文字文档**必须归档到 `workspace/documents/`，该目录不加入 `.gitignore`，随代码提交、推送和 PR 到 GitHub
+- 文档归档只接收白名单类型（剧本/文章/公众号/微头条/评论/分镜）和文本内容，按固定 ID 覆盖写入；不要把它扩展成任意路径写入或读取接口
+- 这个 GitHub 仓库目前是公开仓库，`workspace/documents/` 里的内容可能被公开看到；不要把密码、Token、Cookie、手机号、身份证号等敏感信息写进文档
+- 视频、音频、封面图、正文配图、任务 JSON、登录态仍然不提交；它们不是“文档”，继续由 `.gitignore` 排除
+- 归档到磁盘不等于自动推送：应用只在本地写文件，用户说「提交代码」时再按约定提交、推送并发起 PR
 
 ---
 
@@ -570,8 +595,11 @@ workspace\videos\
 36. **分镜 narration 会直接进 TTS**
    `normalizePlan()` 对每个镜头的 `narration` 调用 `cleanNarration()`，去掉括号里的动作/表情提示，以及句子开头的“店员：”“他：”“旁白：”等说话人标签；提示词也明确要求把对白改写成自然口播。否则 TTS 会把标签念出来。改分镜提示词或 `normalizePlan()` 后，用 `/api/video/plan-from-script` 跑一段带对白的剧本，检查 `narration` 中是否还有冒号标签。
 
-37. **剧本草稿是本机浏览器数据**
-   `ScriptPanel` 每 500ms 自动把当前标题/正文/主题/类型/时长写入 `cf_scripts_v1`，并同步 `cf_script_current` 给视频页读取；每个项目最多保留 12 个历史版本。上传只接受 `.txt` / `.md`，前端 300KB 上限、正文截取 16000 字；服务端打磨/拆分镜接受 20–16000 字。`saveScriptProjects()` 遇到 localStorage 容量不足时，会先保留当前项目、清掉旧项目的历史版本再重试；不要静默丢掉当前正文。不要把这些草稿改成提交到服务端文件或仓库；删除浏览器数据会一起丢失，重要剧本先「下载」备份。
+37. **剧本同时写 localStorage 和文档归档**
+   `ScriptPanel` 每 500ms 自动把当前标题/正文/主题/类型/时长写入 `cf_scripts_v1`，并同步 `cf_script_current` 给视频页读取；每个项目最多保留 12 个历史版本。上传只接受 `.txt` / `.md`，前端 300KB 上限、正文截取 16000 字；服务端打磨/拆分镜接受 20–16000 字。`saveScriptProjects()` 遇到 localStorage 容量不足时，会先保留当前项目、清掉旧项目的历史版本再重试；不要静默丢掉当前正文。`persistCurrent()` 同时把最新正文归档到 `workspace/documents/scripts/<剧本ID>.md`；历史版本仍只在 localStorage，删除浏览器数据会丢历史，重要剧本先「下载」备份。
+
+38. **文档归档不是自动推送**
+   `documentModule.js` 只负责把文字文档写到 `workspace/documents/`，不会执行 git commit/push。文件按稳定 ID 覆盖写入：剧本用剧本 ID，文章和公众号用 `createdAt`，微头条/评论用原始 ID，视频分镜用标题；重复编辑不会产生大量副本。`/api/documents/save` 只接受 `scripts` / `articles` / `wechat` / `micro-posts` / `comments` / `video-plans` 六类白名单和 `.md/.txt/.json/.html/.csv`，ID 会做路径安全处理，不要扩展成任意路径读写。这个目录故意不 gitignore，但只有用户说「提交代码」（按约定 = 提交 + 推送 + PR）时才会上 GitHub；不要把自动归档改成后台自动 push。
 
 ---
 
@@ -610,7 +638,9 @@ workspace\videos\
 - 剧本工坊：上传 `.txt` / `.md` 剧本，或写主题让 AI 出初稿；支持类型/时长选择、编辑、复制、下载、本机保存
 - 剧本打磨：可以针对开头、台词、节奏等写修改建议，AI 按建议继续改；每次打磨前自动存历史版本，可恢复
 - 剧本拆分镜：一键把当前剧本拆成 4 个视频镜头并跳到「视频」页，视频页也可以随时「从当前剧本生成分镜」； narration 会清理说话人标签，避免 TTS 念出“店员：”
-- 剧本边界：草稿只在 localStorage，不上传平台、不自动生成视频；拆分镜和后续视频生成仍按次计费，由用户确认
+- 剧本边界：草稿同时存 localStorage 和 `workspace/documents/scripts/`，不上传平台、不自动生成视频；拆分镜和后续视频生成仍按次计费，由用户确认
+- 文档归档：上传/生成的剧本、头条文章、公众号文章、微头条、评论草稿、视频分镜自动写入 `workspace/documents/<kind>/`，Markdown 带元数据，随代码提交到 GitHub
+- 文档目录故意不 gitignore；视频/音频/图片/任务 JSON/登录态仍忽略，归档接口不做任意路径读写，也不后台自动 push
 - 今日一键创作（默认首页）：每天固定记录当地变化 / 本地生活经验两篇文章 + 今日微头条一条，一条按钮依次完成生成、检查、封面配图、活动关联和填入发布页
 - 今日角度去重：本机记录用过的角度，自动避开最近发布过的选题；当天还没生成过时可「换一组角度」
 - 今日流程默认受发布确认约束：填好后显示「确认发布」，只有应用内二次确认才提交，「放弃本次」会关闭发布窗口
@@ -632,7 +662,7 @@ workspace\videos\
 
 在新电脑开新会话时，可以直接说：
 
-> 项目在 `content-factory-desktop`，当前开发分支 `feat/video-module`（合入后用 `master`）。这是一个本地 AI 内容工厂，使用本地 magpie 网关，头条号默认半自动发布：自动填标题/正文/封面/配图，用户在应用内点「确认发布」后才代点平台发布；只有用户手动开启「自动发布」开关后，今日一键创作才会自动提交。剧本工坊支持上传/主题初稿、按建议反复打磨，并可一键拆成视频分镜；草稿只在本机 localStorage。AI 视频模块走「分镜 → Wan 3.0 片段 → TTS → FFmpeg 合成」，只导出不发布。先读 `HANDOFF.md`、`content-factory-desktop/start.js`、`scriptModule.js` 和 `videoModule.js`。
+> 项目在 `content-factory-desktop`，当前分支 `master`。这是一个本地 AI 内容工厂，使用本地 magpie 网关，头条号默认半自动发布：自动填标题/正文/封面/配图，用户在应用内点「确认发布」后才代点平台发布；只有用户手动开启「自动发布」开关后，今日一键创作才会自动提交。剧本工坊支持上传/主题初稿、按建议反复打磨，并可一键拆成视频分镜；所有上传/生成的文字文档自动归档到 `workspace/documents/`，该目录不 gitignore，随代码提交到 GitHub。AI 视频模块走「分镜 → Wan 3.0 片段 → TTS → FFmpeg 合成」，只导出不发布。先读 `HANDOFF.md`、`content-factory-desktop/start.js`、`scriptModule.js`、`documentModule.js` 和 `videoModule.js`。
 
 这样即使聊天记录没有同步，也能快速接上项目上下文。
 
@@ -648,5 +678,5 @@ workspace\videos\
    - 启动步骤、依赖、模型、已知坑、安全边界
 2. 更新顶部“最后更新”和“当前分支”；功能大改时更新“对应功能提交”。
 3. 与代码放在**同一个 commit**，不要等最后再补。纯探索/烟测没有代码改动时，也要把已验证的结论补进对应章节。
-4. 不写入 API Key、Cookie、`toutiao-session.json`、`last-publish.png`、测试音频/视频等运行数据。
+4. 不写入 API Key、Cookie、`toutiao-session.json`、`last-publish.png`、测试音频/视频等运行数据。`workspace/documents/` 下的文字文档例外：按用户要求随仓库提交，但提交前检查没有敏感信息。
 5. 新电脑拉取仓库后，先读本文件第 2、3、10、12 节再开始开发。

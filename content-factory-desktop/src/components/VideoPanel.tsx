@@ -13,6 +13,7 @@ import {
 } from '../services/video'
 import type { VideoJob, VideoPlan, VideoScene } from '../services/video'
 import { planVideoFromScript, readCurrentScript } from '../services/script'
+import { archiveDocument } from '../services/documents'
 
 const TONES = [
   { value: '生活口播', label: '生活口播' },
@@ -118,6 +119,39 @@ export function VideoPanel({
 
   const busy = Boolean(job && !TERMINAL.includes(job.status))
   const editorDisabled = Boolean(plan && job && !TERMINAL.includes(job.status))
+
+  // 分镜方案自动归档到仓库内 workspace/documents/video-plans/
+  useEffect(() => {
+    if (!plan) return
+    const timer = window.setTimeout(() => {
+      const content = [
+        plan.summary ? `> ${plan.summary}` : '',
+        '',
+        ...plan.scenes.flatMap((scene, index) => [
+          `## 镜头 ${index + 1} · ${scene.title}`,
+          '',
+          `**口播/台词：** ${scene.narration || ''}`,
+          '',
+          `**字幕：** ${scene.caption || ''}`,
+          '',
+          `**画面：** ${scene.visualPrompt || ''}`,
+          '',
+        ]),
+      ].join('\n')
+      void archiveDocument({
+        kind: 'video-plans',
+        id: `video-plan-${plan.title || '未命名分镜'}`,
+        title: plan.title || '未命名分镜',
+        content,
+        meta: {
+          tone: plan.tone,
+          scenes: plan.scenes.length,
+          seconds: plan.scenes.reduce((sum, scene) => sum + (scene.duration || 5), 0),
+        },
+      })
+    }, 1200)
+    return () => window.clearTimeout(timer)
+  }, [plan])
 
   // 从剧本页带过来的分镜优先；否则恢复最近一个后台任务或 24 小时内的成片
   useEffect(() => {

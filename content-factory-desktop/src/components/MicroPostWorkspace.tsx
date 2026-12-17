@@ -12,6 +12,7 @@ import type { MicroAngle, MicroPost, InsightTopic } from '../services/microPost'
 import { confirmToutiaoPublish, publishMicroPost } from '../services/publisher'
 import { reviewMicroPost } from '../services/review'
 import type { ArticleReview, ReviewIssue, RiskLevel } from '../services/review'
+import { archiveDocument } from '../services/documents'
 
 interface Props {
   apiKey: string
@@ -123,6 +124,28 @@ export function MicroPostWorkspace({ apiKey, model, connected, onOpenAccount }: 
   useEffect(() => {
     localStorage.setItem(STORAGE_INSIGHT_TOPIC, JSON.stringify(insightTopic))
   }, [insightTopic])
+
+  // 微头条自动归档到仓库内 workspace/documents/micro-posts/
+  useEffect(() => {
+    if (!posts.length) return
+    const timer = window.setTimeout(() => {
+      posts.forEach(post => {
+        if (!post.content.trim()) return
+        void archiveDocument({
+          kind: 'micro-posts',
+          id: `micro-${post.id}`,
+          title: post.angle || post.category || '微头条',
+          content: post.content,
+          meta: {
+            category: post.category,
+            angle: post.angle,
+            createdAt: post.createdAt,
+          },
+        })
+      })
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [posts])
 
   // 选中的内容变了，之前填入的发布页就失效了
   const updateDraft = useCallback((value: string) => {

@@ -16,6 +16,7 @@ import {
   saveCurrentScript,
 } from '../services/script'
 import type { ScriptProject, ScriptVersion } from '../services/script'
+import { archiveDocument } from '../services/documents'
 
 const GENRES = [
   { value: '生活口播', label: '生活口播' },
@@ -87,6 +88,7 @@ export function ScriptPanel({
   const [error, setError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const actionBusy = useRef(false)
+  const archivedAll = useRef(false)
 
   const activeProject = projects.find(item => item.id === activeId) || projects[0]
 
@@ -117,6 +119,20 @@ export function ScriptPanel({
     })
     saveCurrentScript({ title, content })
     saveActiveScriptId(id)
+    if (content.trim()) {
+      void archiveDocument({
+        kind: 'scripts',
+        id,
+        title: title.trim() || '未命名剧本',
+        content,
+        meta: {
+          topic: topic.trim(),
+          genre,
+          duration,
+          versions: activeProject?.versions?.length || 0,
+        },
+      })
+    }
   }
 
   // 自动保存到 localStorage，避免切页或刷新丢失
@@ -128,6 +144,42 @@ export function ScriptPanel({
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [title, content, topic, genre, duration, activeId])
+
+  // 首次打开时把本机已有的所有剧本和历史版本补归档到 workspace/documents/scripts/
+  useEffect(() => {
+    if (archivedAll.current || !projects.length) return
+    archivedAll.current = true
+    projects.forEach(project => {
+      if (project.content.trim()) {
+        void archiveDocument({
+          kind: 'scripts',
+          id: project.id,
+          title: project.title.trim() || '未命名剧本',
+          content: project.content,
+          meta: {
+            topic: project.topic || '',
+            genre: project.genre || '生活口播',
+            duration: project.duration || '60 秒',
+            versions: project.versions?.length || 0,
+          },
+        })
+      }
+      ;(project.versions || []).forEach(version => {
+        if (!version.content.trim()) return
+        void archiveDocument({
+          kind: 'scripts',
+          id: `${project.id}-v${version.id}`,
+          title: `${project.title || '未命名剧本'} · ${version.note || '历史版本'}`,
+          content: version.content,
+          meta: {
+            parentId: project.id,
+            note: version.note,
+            createdAt: version.createdAt,
+          },
+        })
+      })
+    })
+  }, [projects])
 
   const selectProject = (project: ScriptProject) => {
     persistCurrent()
@@ -168,13 +220,27 @@ export function ScriptPanel({
 
   const pushVersion = (note: string): ScriptVersion | null => {
     if (!content.trim()) return null
-    return {
+    const version: ScriptVersion = {
       id: newId(),
       title,
       content,
       note,
       createdAt: new Date().toISOString(),
     }
+    if (activeId) {
+      void archiveDocument({
+        kind: 'scripts',
+        id: `${activeId}-v${version.id}`,
+        title: `${title || '未命名剧本'} · ${note || '历史版本'}`,
+        content,
+        meta: {
+          parentId: activeId,
+          note,
+          createdAt: version.createdAt,
+        },
+      })
+    }
+    return version
   }
 
   const updateCurrent = (patch: Partial<ScriptProject>, version?: ScriptVersion | null) => {
