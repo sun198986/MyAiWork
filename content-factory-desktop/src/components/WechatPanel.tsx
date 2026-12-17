@@ -20,6 +20,7 @@ import {
 import type { WechatArticle, WechatProfile, WechatTopic } from '../services/wechat'
 import { generateWechatCover } from '../services/wechatCover'
 import type { WechatCoverResult } from '../services/wechatCover'
+import { archiveDocument } from '../services/documents'
 
 const PROFILE_KEY = 'cf_wechat_profile'
 const DRAFT_KEY = 'cf_wechat_drafts'
@@ -213,10 +214,52 @@ export function WechatPanel({ apiKey, model }: Props) {
   const [drafts, setDrafts] = useState<WechatArticle[]>(loadDrafts)
   const previewRef = useRef<HTMLDivElement>(null)
   const coverSeq = useRef(0)
+  const archivedDrafts = useRef(false)
 
   useEffect(() => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(profile))
   }, [profile])
+
+  // 公众号文章自动归档到仓库内 workspace/documents/wechat/
+  useEffect(() => {
+    if (!article || !article.content.trim()) return
+    const timer = window.setTimeout(() => {
+      void archiveDocument({
+        kind: 'wechat',
+        id: `wechat-${article.createdAt || article.title}`,
+        title: article.title || '未命名公众号文章',
+        content: `> ${article.digest || ''}\n\n${article.content}`,
+        meta: {
+          topic: article.topicTitle,
+          column: article.column,
+          model: article.model,
+          createdAt: article.createdAt,
+        },
+      })
+    }, 1200)
+    return () => window.clearTimeout(timer)
+  }, [article])
+
+  // 首次打开时把本机已有的公众号草稿补归档
+  useEffect(() => {
+    if (archivedDrafts.current || !drafts.length) return
+    archivedDrafts.current = true
+    drafts.forEach(draft => {
+      if (!draft.content.trim()) return
+      void archiveDocument({
+        kind: 'wechat',
+        id: `wechat-${draft.createdAt || draft.title}`,
+        title: draft.title || '未命名公众号文章',
+        content: `> ${draft.digest || ''}\n\n${draft.content}`,
+        meta: {
+          topic: draft.topicTitle,
+          column: draft.column,
+          model: draft.model,
+          createdAt: draft.createdAt,
+        },
+      })
+    })
+  }, [drafts])
 
   const wordCount = useMemo(() => (article ? countWechatWords(article.content) : 0), [article])
 

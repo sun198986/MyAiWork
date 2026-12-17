@@ -29,3 +29,5 @@ content-factory-desktop/*.log
 
 # AI 视频生成物（片段、音频、成片、任务 JSON）
 workspace/videos/
+
+# workspace/documents/ 故意不忽略：上传/生成的文字文档随仓库提交，方便在其他设备获取

@@ -11,6 +11,7 @@ import {
   getLastCommentUrl, prepareComment,
 } from '../services/commentDrafts'
 import type { CommentCheck, CommentDraft, ExtractedPost } from '../services/commentDrafts'
+import { archiveDocument } from '../services/documents'
 
 interface Props {
   apiKey: string
@@ -119,6 +120,28 @@ export function CommentAssistantPanel({ apiKey, model }: Props) {
       // 正文过长时 localStorage 可能写不进去，不影响本次使用
     }
   }, [url, title, content, posts, selectedPostId, drafts])
+
+  // 评论草稿归档到仓库内 workspace/documents/comments/
+  useEffect(() => {
+    if (!drafts.length) return
+    const timer = window.setTimeout(() => {
+      drafts.forEach((draft, index) => {
+        if (!draft.text.trim()) return
+        void archiveDocument({
+          kind: 'comments',
+          id: `comment-${draft.id}`,
+          title: title || `评论草稿 ${index + 1}`,
+          content: draft.text,
+          meta: {
+            url,
+            selectedPostId,
+            draftIndex: index + 1,
+          },
+        })
+      })
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [drafts, title, url, selectedPostId])
 
   const applyPost = useCallback((post: ExtractedPost) => {
     setSelectedPostId(post.id)

@@ -691,6 +691,42 @@ function startServer() {
       return;
     }
 
+    // ── 文档归档 ──
+    if (reqUrl.startsWith('/api/documents/')) {
+      const pathname = reqUrl.split('?')[0];
+      const sendDocJson = (statusCode, payload) => {
+        res.writeHead(statusCode, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify(payload));
+      };
+      let documents;
+      try {
+        documents = require('./documentModule');
+      } catch (err) {
+        sendDocJson(500, { error: err.message || '文档模块加载失败' });
+        return;
+      }
+      if (pathname === '/api/documents/save' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => documents.saveDocument(body))
+          .then(result => sendDocJson(200, result))
+          .catch(err => sendDocJson(400, { error: err.message || '保存文档失败' }));
+        return;
+      }
+      if (pathname === '/api/documents/list' && req.method === 'GET') {
+        const parsed = new URL(reqUrl, 'http://localhost');
+        documents.listDocuments(parsed.searchParams.get('kind') || '')
+          .then(result => sendDocJson(200, result))
+          .catch(err => sendDocJson(500, { error: err.message || '读取文档列表失败' }));
+        return;
+      }
+      sendDocJson(404, { error: '未知文档接口' });
+      return;
+    }
+
     // ── 剧本模块 ──
     if (reqUrl.startsWith('/api/script/')) {
       const pathname = reqUrl.split('?')[0];
