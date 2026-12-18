@@ -40,8 +40,7 @@ import { reviewArticle, reviewMicroPost } from './services/review'
 import type { ArticleReview } from './services/review'
 import { generateInsightPost } from './services/microPost'
 import {
-  dateKey, pickDailyBatch, readSavedDailyBatch, saveDailyBatch, markDailyUsed,
-  DAILY_BATCH_KINDS,
+  dateKey, pickDailyBatch, pickDailyPlan, readSavedDailyBatch, saveDailyBatch, markDailyUsed,
 } from './services/dailyPlan'
 import type { DailyBatch, DailyKind, DailyPlan } from './services/dailyPlan'
 import { readDailySchedule, saveDailySchedule, isDailyKindDue } from './services/dailySchedule'
@@ -862,17 +861,24 @@ export default function App() {
     return () => clearInterval(timer)
   }, [dailyBatch.dateKey])
 
-  const handleRerollDaily = useCallback(() => {
+  const handleRerollDaily = useCallback((kind: DailyKind) => {
     const now = new Date()
-    if (DAILY_BATCH_KINDS.some(kind => hasDailyAttemptToday(kind, now))) {
-      message.warning('今天已经生成过内容，不能再换角度')
+    const current = dailyBatch.items.find(item => item.kind === kind)
+    if (!current) return
+    const record = latestDailyRecordFor(kind, now)
+    if (record && record.status !== '失败') {
+      message.warning(`「${current.label}」已生成并等待确认/发布，不能再刷新选题`)
       return
     }
-    const batch = pickDailyBatch(now)
+    const fresh = pickDailyPlan(kind, now, current.angle.id)
+    const batch: DailyBatch = {
+      ...dailyBatch,
+      items: dailyBatch.items.map(item => item.kind === kind ? fresh : item),
+    }
     setDailyBatch(batch)
     saveDailyBatch(batch)
-    message.success('已换一组今天的角度')
-  }, [])
+    message.success(`已刷新「${fresh.angle.title}」`)
+  }, [dailyBatch])
 
   type DailyItemOutcome = {
     kind: DailyKind
