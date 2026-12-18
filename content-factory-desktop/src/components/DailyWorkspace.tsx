@@ -26,7 +26,7 @@ interface Props {
   autoPublish: boolean
   schedule: DailySchedule
   publishRecords: PublishRecord[]
-  onReroll: () => void
+  onReroll: (kind: DailyKind) => void
   onRunAll: () => void
   onScheduleEnabledChange: (value: boolean) => void
   onScheduleTimeChange: (kind: DailyKind, value: string) => void
@@ -76,7 +76,6 @@ export function DailyWorkspace({
   const records = KIND_META.map(meta => ({ ...meta, record: recordFor(meta.kind) }))
   const remaining = records.filter(item => !item.record || item.record.status === '失败')
   const publishedCount = records.filter(item => item.record?.status === '已发布').length
-  const attemptedAny = records.some(item => Boolean(item.record))
   const canRun = connected && !missingCity && !lock
   const dueLabel = (kind: DailyKind) => schedule.times[kind]
   const now = dayjs()
@@ -169,8 +168,23 @@ export function DailyWorkspace({
                   </span>
                 </div>
 
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', lineHeight: 1.5 }}>
-                  「{plan.angle.title}」
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                  <div style={{ flex: 1, fontSize: 14, fontWeight: 700, color: 'var(--text)', lineHeight: 1.5 }}>
+                    「{plan.angle.title}」
+                  </div>
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<ReloadOutlined />}
+                    disabled={lock || Boolean(record && record.status !== '失败')}
+                    onClick={() => onReroll(kind)}
+                    title={record && record.status !== '失败'
+                      ? '这条已生成并等待确认/发布，不能再刷新选题'
+                      : '只换这一条的选题'}
+                    style={{ flexShrink: 0, marginTop: -2 }}
+                  >
+                    换一题
+                  </Button>
                 </div>
                 <div style={{
                   fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.7,
@@ -209,14 +223,6 @@ export function DailyWorkspace({
                 : schedule.enabled
                   ? `立即补发剩余 ${remaining.length} 条`
                   : `一键发布今日 ${remaining.length} 条`}
-            </Button>
-            <Button
-              icon={<ReloadOutlined />}
-              disabled={lock || attemptedAny}
-              onClick={onReroll}
-              title={attemptedAny ? '今天已经生成过内容，不能再换角度' : '重新挑一组今天的角度'}
-            >
-              换一组角度
             </Button>
             {!connected && (
               <Button icon={<UserOutlined />} onClick={onOpenAccount}>先登录头条号</Button>
