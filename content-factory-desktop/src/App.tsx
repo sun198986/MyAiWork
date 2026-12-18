@@ -8,7 +8,7 @@ import {
   FireOutlined, EditOutlined, SettingOutlined,
   ThunderboltOutlined, ReloadOutlined, BookOutlined,
   RocketOutlined, UserOutlined, BulbOutlined, EnvironmentOutlined,
-  MessageOutlined, CalendarOutlined, CommentOutlined, WechatOutlined, VideoCameraOutlined,
+  MessageOutlined, RobotOutlined, CommentOutlined, WechatOutlined, VideoCameraOutlined,
   ReadOutlined,
 } from '@ant-design/icons'
 import { HotTopicPanel } from './components/HotTopicPanel'
@@ -22,7 +22,11 @@ import { CommentAssistantPanel } from './components/CommentAssistantPanel'
 import { WechatPanel } from './components/WechatPanel'
 import { VideoPanel } from './components/VideoPanel'
 import { ScriptPanel } from './components/ScriptPanel'
-import { DailyWorkspace } from './components/DailyWorkspace'
+import { AgentWorkspace } from './components/AgentWorkspace'
+import { readDailyArtifacts, saveDailyArtifacts } from './services/dailyArtifacts'
+import type { DailyArtifact } from './services/dailyArtifacts'
+import { readDailyTimeline, saveDailyTimeline } from './services/dailyTimeline'
+import type { DailyTimelineEvent, DailyTimelineTone } from './services/dailyTimeline'
 import { useAppTheme, THEME_PRESETS } from './theme'
 import { fetchByPlatform, fetchAllHot } from './services/hotTopics'
 import { fetchLocalTopics } from './services/localFeed'
@@ -82,7 +86,7 @@ const TOUTIAO_TABS: Array<{ view: AppView; label: string; icon: ReactNode }> = [
 ]
 
 const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
-  daily: { title: '今日', subtitle: '每天一个角度，生成、检查后填入发布页' },
+  daily: { title: '内容智能体', subtitle: '告诉智能体今天做什么：选题、写稿、检查，发布前等你确认' },
   hot: { title: '全网热榜', subtitle: '多平台热点，选中即可写稿' },
   idea: { title: '选题灵感', subtitle: '关键词联想与推荐选题' },
   'toutiao-hot': { title: '头条热榜', subtitle: '头条实时热点与娱乐写稿' },
@@ -203,6 +207,8 @@ export default function App() {
   const [dailyConfirming, setDailyConfirming] = useState(false)
   const [dailyDone, setDailyDone] = useState(() => allDailyKindsPublished())
   const [dailySchedule, setDailySchedule] = useState<DailySchedule>(() => readDailySchedule())
+  const [dailyArtifacts, setDailyArtifacts] = useState<Partial<Record<DailyKind, DailyArtifact>>>(() => readDailyArtifacts())
+  const [dailyTimeline, setDailyTimeline] = useState<DailyTimelineEvent[]>(() => readDailyTimeline())
   const [publishRecords, setPublishRecords] = useState<PublishRecord[]>(() => readPublishRecords())
   const dailyRecordIdRef = useRef<string | null>(null)
   const scheduleFiringRef = useRef(false)
@@ -210,6 +216,26 @@ export default function App() {
   const refreshPublishRecords = useCallback(() => {
     setPublishRecords(readPublishRecords())
   }, [])
+
+  const pushDailyEvent = useCallback((title: string, tone: DailyTimelineTone = 'info', detail?: string) => {
+    const at = new Date()
+    setDailyTimeline(prev => [...prev, {
+      id: `${at.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
+      at: at.toISOString(),
+      dateKey: dateKey(at),
+      tone,
+      title,
+      detail,
+    }].slice(-100))
+  }, [])
+
+  useEffect(() => {
+    saveDailyArtifacts(dailyArtifacts)
+  }, [dailyArtifacts])
+
+  useEffect(() => {
+    saveDailyTimeline(dailyTimeline)
+  }, [dailyTimeline])
 
   const updateDailySchedule = useCallback((patch: Partial<DailySchedule>) => {
     setDailySchedule(prev => {
@@ -855,6 +881,8 @@ export default function App() {
       setDailyDone(false)
       setDailyReview(null)
       setDailyError('')
+      setDailyArtifacts(readDailyArtifacts(now))
+      setDailyTimeline(readDailyTimeline(now))
     }
     check()
     const timer = setInterval(check, 60_000)
@@ -870,6 +898,12 @@ export default function App() {
       message.warning(`「${current.label}」已生成并等待确认/发布，不能再刷新选题`)
       return
     }
+    setDailyArtifacts(prev => {
+      if (!prev[kind]) return prev
+      const next = { ...prev }
+      delete next[kind]
+      return next
+    })
     const fresh = pickDailyPlan(kind, now, current.angle.id)
     const batch: DailyBatch = {
       ...dailyBatch,
@@ -928,22 +962,28 @@ export default function App() {
           const note = result.error || result.message || '自动发布未完成，请在头条窗口检查后手动点「确认发布」'
           updatePublishRecord(dailyRecordIdRef.current, { note })
           refreshPublishRecords()
+          pushDailyEvent('自动发布未完成', 'warning', note)
           return { ok: false, note }
         }
         markDailyRecordPublished()
         setDailyPreparedKind(null)
         setPublishPrepared(false)
         refreshPublishStatus()
+        pushDailyEvent('已自动发布到头条', 'success')
         return { ok: true, note: result.message }
       } catch (err: any) {
         const note = err?.message || '自动发布失败，请在头条窗口检查后手动点「确认发布」'
         updatePublishRecord(dailyRecordIdRef.current, { note })
         refreshPublishRecords()
+        pushDailyEvent('自动发布失败', 'error', note)
         return { ok: false, note }
       } finally {
         setDailyConfirming(false)
       }
     }
+
+    const itemLabel = plan.kind === 'change' ? '记录变化' : plan.kind === 'experience' ? '生活经验' : '微头条'
+    pushDailyEvent(`开始处理：${itemLabel}`, 'info', `「${plan.angle.title}」`)
 
     try {
       let publishMode: 'article' | 'micro' = 'article'
@@ -955,22 +995,40 @@ export default function App() {
 
         setDailyStep(`${label} · 正在写微头条…`)
         const generated = await generateInsightPost(topic, model, apiKey)
-        if (!generated.post) throw new Error(generated.error || '生成失败，请重试')
+        const post = generated.post
+        if (!post) throw new Error(generated.error || '生成失败，请重试')
+        setDailyArtifacts(prev => ({
+          ...prev,
+          [plan.kind]: {
+            dateKey: dateKey(new Date()),
+            kind: plan.kind,
+            title: topic.title,
+            content: post.content,
+            format: 'plain',
+          },
+        }))
+        pushDailyEvent('微头条正文已生成', 'success', `「${topic.title}」· ${post.content.length} 字`)
 
         setDailyStep(`${label} · 正在查重和检查法律、事实风险…`)
         const checked = await reviewMicroPost(
-          { title: topic.title, content: generated.post.content },
+          { title: topic.title, content: post.content },
           model,
           apiKey,
         )
         setDailyReview(checked)
+        pushDailyEvent(
+          `发布前检查：${checked.verdict}`,
+          checked.verdict === '可发表' ? 'success' : checked.verdict === '不建议发表' ? 'error' : 'warning',
+          `查重 ${checked.plagiarism.risk} · 法律 ${checked.legal.risk} · 事实 ${checked.facts.risk}`,
+        )
         if (checked.verdict === '不建议发表') {
           failRecord('发布检查结论为「不建议发表」，未填入发布页')
+          pushDailyEvent('未填入发布页', 'warning', '检查结论为「不建议发表」')
           return { kind: plan.kind, title: planTitle, ok: false, status: '失败', stopBatch: false, note: '发布检查结论为「不建议发表」' }
         }
 
         setDailyStep(`${label} · 正在填入微头条发布页…`)
-        const published = await publishMicroPost(generated.post.content)
+        const published = await publishMicroPost(post.content)
         if (!published.readyToConfirm) {
           throw new Error(published.message || '自动填入不完整，请到头条窗口手动粘贴')
         }
@@ -988,6 +1046,7 @@ export default function App() {
         setDailyPreparedKind('micro')
         markDailyUsed(plan)
         publishMode = 'micro'
+        pushDailyEvent('已填入微头条发布页', 'warning', '等待确认后才会提交')
       } else {
         const taskId = plan.kind === 'change' ? 'change' : 'experience'
         const task = getLocalActivityTask(taskId)
@@ -1015,24 +1074,42 @@ export default function App() {
         )
         if (result.error) throw new Error(result.error)
 
+        setDailyArtifacts(prev => ({
+          ...prev,
+          [plan.kind]: {
+            dateKey: dateKey(new Date()),
+            kind: plan.kind,
+            title: result.title,
+            content: result.content,
+            format: 'markdown',
+          },
+        }))
         setArticle(result)
         setSelectedTopic({ title: result.title, hotValue: 0, url: '', source: '今日一键创作', localCity: city })
         setReview(null)
         resetCover()
         resetImages()
+        pushDailyEvent('文章正文已生成', 'success', `「${result.title}」· ${result.content.length} 字`)
 
         setDailyStep(`${label} · 正在生成封面和配图…`)
         const [coverResult, imageResults] = await Promise.all([
           generateCoverFor(result, 'auto', false),
           generateImagesFor(result, 'auto', false),
         ])
+        pushDailyEvent('封面和配图已生成', 'success', coverResult?.path ? '封面已保存到本机' : '使用本地兜底封面')
 
         setDailyStep(`${label} · 正在做发布前检查…`)
         const checked = await reviewArticle(result, model, apiKey)
         setReview(checked)
         setDailyReview(checked)
+        pushDailyEvent(
+          `发布前检查：${checked.verdict}`,
+          checked.verdict === '可发表' ? 'success' : checked.verdict === '不建议发表' ? 'error' : 'warning',
+          `查重 ${checked.plagiarism.risk} · 法律 ${checked.legal.risk} · 事实 ${checked.facts.risk}`,
+        )
         if (checked.verdict === '不建议发表') {
           failRecord('发布检查结论为「不建议发表」，未填入发布页')
+          pushDailyEvent('未填入发布页', 'warning', '检查结论为「不建议发表」')
           return { kind: plan.kind, title: result.title, ok: false, status: '失败', stopBatch: false, note: '发布检查结论为「不建议发表」' }
         }
 
@@ -1072,6 +1149,7 @@ export default function App() {
         setDailyPreparedKind('article')
         markDailyUsed(plan)
         publishMode = 'article'
+        pushDailyEvent('已填入头条发布页', 'warning', '等待确认后才会提交')
       }
 
       const confirmed = await finishAutoPublish(publishMode)
@@ -1089,12 +1167,13 @@ export default function App() {
     } catch (err: any) {
       const note = err?.message || '生成失败，请重试'
       failRecord(note)
+      pushDailyEvent(`处理失败：${itemLabel}`, 'error', note)
       const stopBatch = /登录|验证码|窗口|浏览器|已关闭/.test(note)
       return { kind: plan.kind, title: planTitle, ok: false, status: '失败', stopBatch, note }
     }
   }, [
     apiKey, city, model, generateCoverFor, generateImagesFor, resetCover, resetImages,
-    refreshPublishStatus, markDailyRecordPublished, refreshPublishRecords,
+    refreshPublishStatus, markDailyRecordPublished, refreshPublishRecords, pushDailyEvent,
   ])
 
   const runDailyItems = useCallback(async (
@@ -1129,6 +1208,11 @@ export default function App() {
     setDailyPreparedKind(null)
     setPublishPrepared(false)
     dailyRecordIdRef.current = null
+    pushDailyEvent(
+      `${source === '定时' ? '定时任务' : '新一轮执行'}：${plans.length} 条`,
+      'info',
+      plans.map(plan => plan.kind === 'change' ? '记录变化' : plan.kind === 'experience' ? '生活经验' : '微头条').join('、'),
+    )
 
     const outcomes: DailyItemOutcome[] = []
     try {
@@ -1151,6 +1235,11 @@ export default function App() {
     const failed = outcomes.filter(item => !item.ok)
     const allDone = allDailyKindsPublished()
     setDailyDone(allDone)
+    pushDailyEvent(
+      failed.length ? '本轮结束：有未完成条目' : '本轮结束：全部完成',
+      failed.length ? 'warning' : 'success',
+      `${okCount} 条完成${failed.length ? `，${failed.length} 条未完成` : ''}`,
+    )
     if (failed.length === 0) {
       message.success(allDone ? '今日 3 条已全部发布' : `本次发布完成：${okCount} 条`)
     } else {
@@ -1158,7 +1247,7 @@ export default function App() {
       if (!dailyError) setDailyError(failed[0]?.note || '部分内容未完成')
     }
     return failed.length === 0
-  }, [dailyRunning, autoPublish, apiKey, publishStatus?.hasSession, city, openView, runDailyItem, dailyError])
+  }, [dailyRunning, autoPublish, apiKey, publishStatus?.hasSession, city, openView, runDailyItem, dailyError, pushDailyEvent])
 
   const handleRunAllDaily = useCallback(() => {
     if (dailyRunning) return
@@ -1208,6 +1297,63 @@ export default function App() {
   }, [
     dailyRunning, dailyBatch, publishStatus?.hasSession, city, autoPublish,
     runDailyItems, handleAutoPublishChange, openView,
+  ])
+
+  const handleRunOneDaily = useCallback((kind: DailyKind) => {
+    if (dailyRunning) return
+    const plan = dailyBatch.items.find(item => item.kind === kind)
+    if (!plan) return
+    if (dailyPreparedKind) {
+      message.warning('有内容停在发布页，请先确认或放弃本次')
+      return
+    }
+    const record = latestDailyRecordFor(kind)
+    if (record && record.status !== '失败') {
+      message.warning('这条已经生成并等待确认/发布，不能重复执行')
+      return
+    }
+    if (!apiKey) {
+      message.warning('请先在设置里填写网关 Token')
+      return
+    }
+    if (!publishStatus?.hasSession) {
+      message.warning('请先扫码登录头条号')
+      openView('toutiao-account')
+      return
+    }
+    if (kind !== 'micro' && !city) {
+      message.warning('请先在「本地」选择城市')
+      openView('toutiao-local')
+      return
+    }
+    const kindLabel = kind === 'change' ? '记录变化' : kind === 'experience' ? '生活经验' : '微头条'
+    const run = (force: boolean) => runDailyItems([plan], '今日', force)
+    const content = `将处理「${plan.angle.title}」（${kindLabel}）：生成、检查、填入发布页，然后${autoPublish ? '直接提交发布' : '开启自动发布并提交'}。发布后只能删除/撤回。`
+    if (!autoPublish) {
+      Modal.confirm({
+        title: record?.status === '失败' ? '重试这一条并发布？' : '生成并发布这一条？',
+        content,
+        okText: '开启并发布',
+        okType: 'danger',
+        cancelText: '取消',
+        onOk: () => {
+          handleAutoPublishChange(true)
+          return run(true)
+        },
+      })
+      return
+    }
+    Modal.confirm({
+      title: record?.status === '失败' ? '重试这一条并发布？' : '生成并发布这一条？',
+      content,
+      okText: '开始发布',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: () => run(false),
+    })
+  }, [
+    dailyRunning, dailyBatch, dailyPreparedKind, apiKey, publishStatus?.hasSession,
+    city, autoPublish, openView, runDailyItems, handleAutoPublishChange,
   ])
 
   const tryRunScheduledDaily = useCallback(() => {
@@ -1267,6 +1413,7 @@ export default function App() {
             message.error(note)
             updatePublishRecord(dailyRecordIdRef.current, { note })
             refreshPublishRecords()
+            pushDailyEvent('确认发布未完成', 'warning', note)
             return
           }
           message.success(result.message || '已提交发布')
@@ -1276,17 +1423,19 @@ export default function App() {
           setDailyDone(allDailyKindsPublished())
           setPublishPrepared(false)
           refreshPublishStatus()
+          pushDailyEvent('已确认发布到头条', 'success')
         } catch (err: any) {
           const note = err?.message || '确认发布失败'
           message.error(note)
           updatePublishRecord(dailyRecordIdRef.current, { note })
           refreshPublishRecords()
+          pushDailyEvent('确认发布失败', 'error', note)
         } finally {
           setDailyConfirming(false)
         }
       },
     })
-  }, [dailyPreparedKind, dailyConfirming, refreshPublishStatus, markDailyRecordPublished, refreshPublishRecords])
+  }, [dailyPreparedKind, dailyConfirming, refreshPublishStatus, markDailyRecordPublished, refreshPublishRecords, pushDailyEvent])
 
   const handleDailyDiscard = useCallback(async () => {
     try {
@@ -1300,7 +1449,8 @@ export default function App() {
     setDailyReview(null)
     setPublishPrepared(false)
     refreshPublishStatus()
-  }, [refreshPublishStatus, refreshPublishRecords])
+    pushDailyEvent('已放弃本次发布', 'warning', '发布页窗口已关闭，记录标记为失败')
+  }, [refreshPublishStatus, refreshPublishRecords, pushDailyEvent])
 
   // 发布前检查：查重 + 法律风险 + 事实风险 + 可发表性
   const runReview = useCallback(async (art: Article) => {
@@ -1455,7 +1605,7 @@ export default function App() {
           </div>
 
           <nav style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 4, marginTop: 10 }}>
-            <NavItem icon={<CalendarOutlined />} label="今日" active={view === 'daily'} onClick={() => openView('daily')} />
+            <NavItem icon={<RobotOutlined />} label="智能体" active={view === 'daily'} onClick={() => openView('daily')} />
             <NavItem icon={<FireOutlined />} label="热榜" active={view === 'hot'} onClick={() => openView('hot')} />
             <NavItem icon={<BulbOutlined />} label="灵感" active={view === 'idea'} onClick={() => openView('idea')} />
             <div style={{ height: 1, background: 'color-mix(in srgb, var(--primary) 12%, transparent)', margin: '6px 12px' }} />
@@ -1618,7 +1768,7 @@ export default function App() {
 
       <Content style={{ display: 'flex', flex: 1, overflow: 'hidden', background: 'transparent', padding: '0 16px 14px', gap: 12 }}>
         {view === 'daily' ? (
-          <DailyWorkspace
+          <AgentWorkspace
             batch={dailyBatch}
             city={city}
             connected={Boolean(publishStatus?.hasSession)}
@@ -1632,7 +1782,10 @@ export default function App() {
             autoPublish={autoPublish}
             schedule={dailySchedule}
             publishRecords={publishRecords}
+            artifacts={dailyArtifacts}
+            timeline={dailyTimeline}
             onReroll={handleRerollDaily}
+            onRunOne={handleRunOneDaily}
             onRunAll={handleRunAllDaily}
             onScheduleEnabledChange={handleDailyScheduleEnabledChange}
             onScheduleTimeChange={handleDailyTimeChange}
