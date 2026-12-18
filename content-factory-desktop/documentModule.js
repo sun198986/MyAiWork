@@ -74,6 +74,18 @@ function normalizeMeta(meta) {
   return result;
 }
 
+/** 正文如果已经以同名 # 标题开头，先去掉，避免和 frontmatter 后补的标题重复 */
+function stripLeadingTitle(content, title) {
+  let body = String(content || '')
+  const normalizedTitle = String(title || '').trim()
+  while (true) {
+    const match = body.match(/^\s*#\s+(.+?)\s*(?:\r?\n|$)/)
+    if (!match || match[1].trim() !== normalizedTitle) break
+    body = body.slice(match[0].length).replace(/^\s+/, '')
+  }
+  return body
+}
+
 function buildMarkdown({ kind, id, title, content, meta, now }) {
   const lines = [
     '---',
@@ -85,7 +97,7 @@ function buildMarkdown({ kind, id, title, content, meta, now }) {
   Object.entries(meta).forEach(([key, value]) => {
     lines.push(`meta.${key}: ${yamlString(value)}`);
   });
-  lines.push('---', '', `# ${title}`, '', content, '');
+  lines.push('---', '', `# ${title}`, '', stripLeadingTitle(content, title), '');
   return lines.join('\n');
 }
 
