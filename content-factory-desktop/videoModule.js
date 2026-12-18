@@ -465,7 +465,13 @@ async function generateVideoClip(scene, outFile, onProgress) {
   }
 }
 
-async function synthesizeSpeech(text, outFile) {
+async function synthesizeSpeech(text, outFile, pitch = 1) {
+  const factor = Number(pitch);
+  const shifted = Number.isFinite(factor)
+    && factor >= 0.7
+    && factor <= 1.3
+    && Math.abs(factor - 1) > 0.01;
+  const target = shifted ? `${outFile}.raw.mp3` : outFile;
   const resp = await fetchWithTimeout(`${GATEWAY}/v1/audio/speech`, {
     method: 'POST',
     headers: {
@@ -490,7 +496,8 @@ async function synthesizeSpeech(text, outFile) {
     throw new Error(message);
   }
   if (contentType.includes('audio') || (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33)) {
-    await fsp.writeFile(outFile, buffer);
+    await fsp.writeFile(target, buffer);
+    if (shifted) await shiftPitch(target, outFile, factor);
     return;
   }
   // 兼容网关返回 JSON / base64 音频的情况
@@ -502,7 +509,46 @@ async function synthesizeSpeech(text, outFile) {
   }
   const audio = json?.data?.[0]?.b64_json || json?.audio || json?.data;
   if (typeof audio !== 'string') throw new Error('配音接口没有返回音频');
-  await fsp.writeFile(outFile, Buffer.from(audio, 'base64'));
+  await fsp.writeFile(target, Buffer.from(audio, 'base64'));
+  if (shifted) await shiftPitch(target, outFile, factor);
+}
+
+/**
+ * 用 ffmpeg 做变调：asetrate 改变音高和速度，再用 atempo 把时长拉回来。
+ * 仅用于同一 TTS 音色下区分不同角色；失败时回退原始配音，不影响任务。
+ */
+async function shiftPitch(input, output, factor) {
+  try {
+    const rate = await probeSampleRate(input);
+    await runProcess(ffmpegPath, [
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-i', input,
+      '-af', `asetrate=${rate}*${factor},aresample=${rate},atempo=${(1 / factor).toFixed(4)}`,
+      '-c:a', 'libmp3lame', '-b:a', '128k',
+      output,
+    ]);
+  } catch (err) {
+    console.warn('[配音] 变调失败，使用原始音色:', err?.message || err);
+    await fsp.copyFile(input, output).catch(() => {});
+  } finally {
+    await fsp.unlink(input).catch(() => {});
+  }
+}
+
+async function probeSampleRate(filePath) {
+  try {
+    const { stdout } = await runProcess(ffprobePath, [
+      '-v', 'error',
+      '-select_streams', 'a:0',
+      '-show_entries', 'stream=sample_rate',
+      '-of', 'default=nw=1:nk=1',
+      filePath,
+    ]);
+    const value = Number(String(stdout).trim());
+    return Number.isFinite(value) && value > 0 ? value : 44100;
+  } catch {
+    return 44100;
+  }
 }
 
 function runProcess(bin, args, options = {}) {
@@ -733,7 +779,7 @@ async function runJob(job) {
       job.step = `配音 · ${scene.title}`;
       await saveJob(job);
       const audioFile = path.join(job.dir, `audio-${scene.id}.mp3`);
-      await synthesizeSpeech(scene.narration, audioFile);
+      await synthesizeSpeech(scene.narration, audioFile, scene.voicePitch);
       if (job.cancelled) throw new Error('任务已取消');
       const audioDuration = await probeDuration(audioFile);
       scene.audioPath = audioFile;
@@ -804,12 +850,15 @@ async function createJob(body = {}) {
     if (!narration) throw new Error(`第 ${index + 1} 个镜头缺少口播`);
     if (!rawPrompt) throw new Error(`第 ${index + 1} 个镜头缺少画面描述`);
     const visualPrompt = withCharacter(rawPrompt, character);
+    const rawPitch = Number(scene.voicePitch);
+    const voicePitch = Number.isFinite(rawPitch) ? Math.max(0.7, Math.min(1.3, rawPitch)) : 1;
     return {
       id: `s${index + 1}`,
       title: clampText(scene.title, 40) || `镜头 ${index + 1}`,
       narration,
       caption: clampText(scene.caption, 40) || narration.slice(0, 18),
       visualPrompt,
+      voicePitch,
       duration: VIDEO_SECONDS,
       status: 'pending',
       progress: 0,

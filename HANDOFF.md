@@ -102,7 +102,8 @@ http://127.0.0.1:3425/v1/chat/completions
 - 语音合成：`bailian-token-plan/qwen-audio-3.0-tts-plus`
   - `/v1/models` 不会列出 speech 模型，但按精确 ID 查询存在，`kind: "speech"`，原生端点 `/v1/audio/speech`
   - 请求：`POST http://127.0.0.1:3425/v1/audio/speech`，body 至少 `{ model, input, response_format: "mp3" }`；不传 `voice` 使用默认音色
-  - 已验证短中文返回 `200 audio/mpeg`，MP3 文件有效；`voice: Cherry/Ethan` 会报 `Please ensure input text is valid`，MVP 不传 voice
+  - 已验证短中文返回 `200 audio/mpeg`，MP3 文件有效；`voice: Cherry/Serena/Ethan/longxiaochun` 都返回 400（`[cosyvoice:]Engine error [411]`），当前网关不支持切换音色
+  - 多角色对话用每个镜头的 `voicePitch` 变调区分：0.7–1.3，`<1` 更低沉、`>1` 更亮；`synthesizeSpeech()` 用 ffmpeg `asetrate + atempo` 保持时长，失败自动回退原始配音
 - 视频生成：`bailian-token-plan/wan3.0-video`
   - 网关提供 OpenAI 风格异步接口：`POST /v1/videos`、`GET /v1/videos/{id}`、`GET /v1/videos/{id}/content`
   - 已烟测：body `{ model, prompt, size: "720x1280", seconds: "5" }` 返回 `status: queued` 和 `id`；轮询到 `completed` 后 `/content` 返回 MP4（720×1280、5.04 秒、H.264 + AAC）
@@ -231,7 +232,7 @@ content-factory-desktop/
 | `GET /api/characters/file/<id>/<name>` | 读取角色参考图；只允许白名单图片扩展名 |
 | `POST /api/video/plan` | 生成视频分镜（只调用文本模型）；可带 `characterId` 注入固定角色 |
 | `POST /api/video/plan-from-script` | 读取剧本内容，拆成视频分镜，走 `videoModule.generatePlanFromScript`；可带 `characterId` |
-| `POST /api/video/jobs` | 创建 AI 视频任务，立即返回 job；可带 `characterId`；后台执行 TTS/视频/合成 |
+| `POST /api/video/jobs` | 创建 AI 视频任务，立即返回 job；可带 `characterId`；每个镜头可带 `voicePitch`（0.7–1.3）做角色变调；后台执行 TTS/视频/合成 |
 | `GET /api/video/jobs` | 最近 20 个视频任务（页面重开时恢复最近任务） |
 | `GET /api/video/jobs/<id>` | 读取单个任务进度和片段地址 |
 | `POST /api/video/jobs/<id>/cancel` | 标记取消；不撤销已提交的远程视频任务 |
@@ -643,6 +644,11 @@ workspace\documents\
 41. **ffmpeg-static 的 exe 可能下载不完整**
    如果合成阶段报 `spawn UNKNOWN`，先检查 `node_modules/ffmpeg-static/ffmpeg.exe` 的大小和能否直接运行。正常 Windows 构建约 80MB；只有几 MB 或 `cmd` 报「拒绝访问」说明下载被截断，不是路径或权限问题。可临时用 npm 的 `@ffmpeg-installer/win32-x64` 里的 `ffmpeg.exe` 替换，或用 `@ffmpeg-installer/ffmpeg` 作为回退；替换后不用改 `videoModule.js`，重启服务即可。不要把二进制提交进仓库。
 
+42. **TTS 只有默认音色，多角色靠 voicePitch**
+   网关的 `qwen-audio-3.0-tts-plus` 不支持 `voice` 参数，传 `Cherry` / `Serena` / `Ethan` / `longxiaochun` 都会 400（`[cosyvoice:]Engine error [411]`）；不要在前端加“音色选择”假功能。多角色对话只在 `createJob` 的每个镜头上传 `voicePitch`，范围 0.7–1.3：小满用 1.12、煤球用 0.86，`synthesizeSpeech()` 会先出默认配音，再用 ffmpeg `asetrate + atempo` 变调并保持时长。变调失败会回退原音，不会让任务失败。这是“听起来像两个角色”的临时方案，不是真正的多音色 TTS。
+
+---
+
 ---
 
 ## 11. 当前已完成功能
@@ -683,6 +689,7 @@ workspace\documents\
 - 剧本边界：草稿同时存 localStorage 和 `workspace/documents/scripts/`，不上传平台、不自动生成视频；拆分镜和后续视频生成仍按次计费，由用户确认
 - 角色库：内置煤球（全黑梗犬串串、荧光绿项圈）和小满（黄白田园犬、红项圈），展示定妆照、缩略图换主参考、编辑形象描述/性格/场景、按新描述生成三视图
 - 角色接入视频：视频页可选固定角色，分镜和任务会把形象描述拼进每个镜头；`characterId` 随任务保存，重开可恢复；参考图只存本机，不提交
+- 对话样例：支持双角色一问一答的分镜写法，每个镜头可带 `voicePitch` 变调区分角色；当前仍是画外配音 + 反应镜头，不做嘴型同步
 - 文档归档：上传/生成的剧本、头条文章、公众号文章、微头条、评论草稿、视频分镜自动写入 `workspace/documents/<kind>/`，Markdown 带元数据，随代码提交到 GitHub
 - 文档目录故意不 gitignore；视频/音频/图片/任务 JSON/登录态仍忽略，归档接口不做任意路径读写，也不后台自动 push
 - 内容智能体（默认首页）：三栏工作台承载每天固定 3 条（记录当地变化 / 本地生活经验 / 今日微头条），按钮依次完成生成、检查、封面配图、活动关联和填入发布页；左侧任务队列、中间执行与确认、右侧产物预览
