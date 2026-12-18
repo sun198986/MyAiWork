@@ -14,6 +14,8 @@ import {
 import type { VideoJob, VideoPlan, VideoScene } from '../services/video'
 import { planVideoFromScript, readCurrentScript } from '../services/script'
 import { archiveDocument } from '../services/documents'
+import { listCharacters, readVideoCharacterId, saveVideoCharacterId } from '../services/characters'
+import type { Character } from '../services/characters'
 
 const TONES = [
   { value: '生活口播', label: '生活口播' },
@@ -105,6 +107,9 @@ export function VideoPanel({
   const [topic, setTopic] = useState('')
   const [tone, setTone] = useState('生活口播')
   const [sceneCount, setSceneCount] = useState(4)
+  const [characters, setCharacters] = useState<Character[]>([])
+  const [characterId, setCharacterId] = useState(() => readVideoCharacterId())
+  const [planCharacterId, setPlanCharacterId] = useState('')
   const [plan, setPlan] = useState<VideoPlan | null>(null)
   const [planning, setPlanning] = useState(false)
   const [scriptPlanning, setScriptPlanning] = useState(false)
@@ -119,6 +124,20 @@ export function VideoPanel({
 
   const busy = Boolean(job && !TERMINAL.includes(job.status))
   const editorDisabled = Boolean(plan && job && !TERMINAL.includes(job.status))
+  const selectedCharacter = characters.find(character => character.id === characterId) || null
+  const planCharacter = characters.find(character => character.id === planCharacterId) || null
+
+  useEffect(() => {
+    let alive = true
+    listCharacters()
+      .then(items => {
+        if (!alive) return
+        setCharacters(items)
+        setCharacterId(current => current && items.some(item => item.id === current) ? current : '')
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
 
   // 分镜方案自动归档到仓库内 workspace/documents/video-plans/
   useEffect(() => {
@@ -157,6 +176,7 @@ export function VideoPanel({
   useEffect(() => {
     if (seedPlan) {
       setPlan(seedPlan)
+      setPlanCharacterId('')
       setJob(null)
       setError('')
       doneNoticeRef.current = ''
@@ -175,6 +195,7 @@ export function VideoPanel({
         if (!latest) return
         if (latest.status === 'done') doneNoticeRef.current = latest.id
         setJob(latest)
+        setPlanCharacterId(latest.characterId || '')
         setPlan({
           title: latest.title,
           summary: '',
@@ -205,8 +226,10 @@ export function VideoPanel({
         sceneCount,
         model,
         apiKey,
+        characterId: characterId || undefined,
       })
       setPlan(result)
+      setPlanCharacterId(characterId)
       setJob(null)
       message.success(`已从剧本拆出 ${result.scenes.length} 个镜头`)
     } catch (err) {
@@ -234,8 +257,10 @@ export function VideoPanel({
         sceneCount,
         model,
         apiKey,
+        characterId: characterId || undefined,
       })
       setPlan(result)
+      setPlanCharacterId(characterId)
       setJob(null)
       const total = result.scenes.reduce((sum, scene) => sum + (scene.duration || 5), 0)
       message.success(`分镜已生成：${result.scenes.length} 个镜头，约 ${total} 秒`)
@@ -259,6 +284,7 @@ export function VideoPanel({
         title: limit ? `${plan.title} · 单镜头测试` : plan.title,
         scenes,
         aiLabel: true,
+        characterId: planCharacterId || undefined,
       })
       setJob(created)
     } catch (err) {
@@ -374,6 +400,39 @@ export function VideoPanel({
             style={{ fontSize: 12.5, lineHeight: 1.7, marginBottom: 12 }}
           />
 
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+              固定角色
+            </div>
+            <Select
+              value={characterId}
+              onChange={value => {
+                const changed = value !== characterId
+                setCharacterId(value)
+                saveVideoCharacterId(value)
+                if (changed && plan && value !== planCharacterId) {
+                  message.warning('角色已切换；重新生成分镜后，画面才会按新角色生成')
+                }
+              }}
+              style={{ width: '100%' }}
+              options={[
+                { value: '', label: '不使用固定角色' },
+                ...characters.map(character => ({
+                  value: character.id,
+                  label: `${character.name} · ${character.species}`,
+                })),
+              ]}
+            />
+            {selectedCharacter && (
+              <div style={{
+                fontSize: 10.5, color: 'var(--text-tertiary)', lineHeight: 1.6,
+                marginTop: 5, maxHeight: 48, overflow: 'hidden',
+              }}>
+                分镜会自动带上：{selectedCharacter.appearance}
+              </div>
+            )}
+          </div>
+
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
             <div style={{ flex: 1.2, minWidth: 0 }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>口吻</div>
@@ -448,6 +507,11 @@ export function VideoPanel({
                 <span style={{ fontWeight: 500, color: 'var(--text-tertiary)' }}>
                   {plan.scenes.length} 个镜头 · 约 {totalSeconds} 秒
                 </span>
+                {planCharacter && (
+                  <Tag color="purple" style={{ margin: 0, fontSize: 10 }}>
+                    角色 · {planCharacter.name}
+                  </Tag>
+                )}
               </div>
               <Space direction="vertical" size={8} style={{ width: '100%' }}>
                 {plan.scenes.map((scene, index) => (

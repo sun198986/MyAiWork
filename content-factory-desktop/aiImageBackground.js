@@ -254,6 +254,8 @@ function isAiImageEnabled() {
 module.exports = {
   AI_BACKGROUND_DIR,
   buildBackgroundPrompt,
+  detectImage,
   getAiBackground,
   isAiImageEnabled,
+  requestImage,
 };

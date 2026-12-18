@@ -763,6 +763,88 @@ function startServer() {
       return;
     }
 
+    // ── 角色模块 ──
+    if (reqUrl.startsWith('/api/characters')) {
+      const pathname = reqUrl.split('?')[0];
+      const sendCharacterJson = (statusCode, payload) => {
+        res.writeHead(statusCode, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify(payload));
+      };
+      let characters;
+      try {
+        characters = require('./characterModule');
+      } catch (err) {
+        sendCharacterJson(500, { error: err.message || '角色模块加载失败' });
+        return;
+      }
+
+      if (pathname.startsWith('/api/characters/file/') && req.method === 'GET') {
+        const rest = pathname.replace('/api/characters/file/', '');
+        const slash = rest.indexOf('/');
+        if (slash <= 0) {
+          sendCharacterJson(400, { error: '文件路径不合法' });
+          return;
+        }
+        let id;
+        let name;
+        try {
+          id = decodeURIComponent(rest.slice(0, slash));
+          name = decodeURIComponent(rest.slice(slash + 1));
+        } catch {
+          sendCharacterJson(400, { error: '文件路径不合法' });
+          return;
+        }
+        const filePath = characters.resolveImagePath(id, name);
+        if (!filePath) {
+          sendCharacterJson(400, { error: '文件路径不合法' });
+          return;
+        }
+        fs.readFile(filePath, (err, data) => {
+          if (err) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('参考图不存在');
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': characters.contentTypeFor(name),
+            'Cache-Control': 'no-cache',
+          });
+          res.end(data);
+        });
+        return;
+      }
+
+      if (pathname === '/api/characters' && req.method === 'GET') {
+        characters.listCharacters()
+          .then(result => sendCharacterJson(200, { characters: result }))
+          .catch(err => sendCharacterJson(500, { error: err.message || '读取角色失败' }));
+        return;
+      }
+
+      if (pathname === '/api/characters/save' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => characters.saveCharacter(body))
+          .then(result => sendCharacterJson(200, { character: result }))
+          .catch(err => sendCharacterJson(400, { error: err.message || '保存角色失败' }));
+        return;
+      }
+
+      if (pathname === '/api/characters/generate' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => characters.generateCharacterImages(body))
+          .then(result => sendCharacterJson(200, result))
+          .catch(err => sendCharacterJson(400, { error: err.message || '生成定妆照失败' }));
+        return;
+      }
+
+      sendCharacterJson(404, { error: '未知角色接口' });
+      return;
+    }
+
     // ── AI 视频模块 ──
     if (reqUrl.startsWith('/api/video/')) {
       const pathname = reqUrl.split('?')[0];

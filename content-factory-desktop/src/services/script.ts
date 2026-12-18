@@ -154,6 +154,7 @@ export async function planVideoFromScript(input: {
   sceneCount: number
   model: ModelChoice
   apiKey: string
+  characterId?: string
 }): Promise<VideoPlan> {
   const resp = await fetch('/api/video/plan-from-script', {
     method: 'POST',

@@ -9,7 +9,7 @@ import {
   ThunderboltOutlined, ReloadOutlined, BookOutlined,
   RocketOutlined, UserOutlined, BulbOutlined, EnvironmentOutlined,
   MessageOutlined, RobotOutlined, CommentOutlined, WechatOutlined, VideoCameraOutlined,
-  ReadOutlined,
+  ReadOutlined, SmileOutlined,
 } from '@ant-design/icons'
 import { HotTopicPanel } from './components/HotTopicPanel'
 import { TopicIdeaPanel } from './components/TopicIdeaPanel'
@@ -22,6 +22,7 @@ import { CommentAssistantPanel } from './components/CommentAssistantPanel'
 import { WechatPanel } from './components/WechatPanel'
 import { VideoPanel } from './components/VideoPanel'
 import { ScriptPanel } from './components/ScriptPanel'
+import { CharacterPanel } from './components/CharacterPanel'
 import { AgentWorkspace } from './components/AgentWorkspace'
 import { readDailyArtifacts, saveDailyArtifacts } from './services/dailyArtifacts'
 import type { DailyArtifact } from './services/dailyArtifacts'
@@ -75,7 +76,7 @@ const PLATFORM_ICON: Record<Platform, string> = {
   '头条': '🔥', '微博': '💬', '抖音': '🎵', '知乎': '📘', 'B站': '📺',
 }
 
-type AppView = 'daily' | 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-micro' | 'toutiao-comment' | 'toutiao-local' | 'toutiao-account' | 'wechat' | 'script' | 'video'
+type AppView = 'daily' | 'hot' | 'idea' | 'toutiao-hot' | 'toutiao-micro' | 'toutiao-comment' | 'toutiao-local' | 'toutiao-account' | 'wechat' | 'script' | 'characters' | 'video'
 
 const TOUTIAO_TABS: Array<{ view: AppView; label: string; icon: ReactNode }> = [
   { view: 'toutiao-hot', label: '头条热榜', icon: <FireOutlined /> },
@@ -96,6 +97,7 @@ const VIEW_META: Record<AppView, { title: string; subtitle: string }> = {
   'toutiao-account': { title: '账号与发布', subtitle: '头条号登录、发布进度与定时写稿' },
   wechat: { title: '公众号运营', subtitle: '选题、长文、排版和封面；发布由你在公众号后台完成' },
   script: { title: '剧本工坊', subtitle: '上传或写主题，AI 出初稿并反复打磨；可拆成视频分镜' },
+  characters: { title: '角色库', subtitle: '定妆照与固定形象；改描述即可换形象，并接进视频分镜' },
   video: { title: 'AI 视频', subtitle: '脚本分镜、画面生成、配音合成；导出后手动发布' },
 }
 
@@ -349,6 +351,7 @@ export default function App() {
   const isToutiaoView = view.startsWith('toutiao-')
   const isWechatView = view === 'wechat'
   const isScriptView = view === 'script'
+  const isCharactersView = view === 'characters'
   const isVideoView = view === 'video'
 
   // 根据分类筛选话题
@@ -1628,6 +1631,12 @@ export default function App() {
               onClick={() => openView('script')}
             />
             <NavItem
+              icon={<SmileOutlined />}
+              label="角色"
+              active={isCharactersView}
+              onClick={() => openView('characters')}
+            />
+            <NavItem
               icon={<VideoCameraOutlined />}
               label="视频"
               active={isVideoView}
@@ -1673,6 +1682,14 @@ export default function App() {
                     background: '#6d5df0',
                   }} />
                   <span>剧本工坊 · 本机草稿</span>
+                </>
+              ) : isCharactersView ? (
+                <>
+                  <span style={{
+                    width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
+                    background: '#6d5df0',
+                  }} />
+                  <span>角色库 · 本地定妆照</span>
                 </>
               ) : isVideoView ? (
                 <>
@@ -1805,6 +1822,8 @@ export default function App() {
               openView('video')
             }}
           />
+        ) : view === 'characters' ? (
+          <CharacterPanel onOpenVideo={() => openView('video')} />
         ) : view === 'video' ? (
           <VideoPanel
             apiKey={apiKey}

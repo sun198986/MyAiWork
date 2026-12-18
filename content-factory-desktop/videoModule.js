@@ -29,6 +29,7 @@ const { spawn } = require('child_process');
 
 const ffmpegPath = require('ffmpeg-static');
 const ffprobePath = require('ffprobe-static').path;
+const characters = require('./characterModule');
 
 // 项目可能跑在 Node 16（没有全局 fetch / AbortSignal.timeout），统一兜底
 const fetchImpl = globalThis.fetch || require('node-fetch');
@@ -209,13 +210,34 @@ async function callLlm(messages, model, apiKey, maxTokens = 4000) {
   return content;
 }
 
-function buildPlanPrompt(topic, tone, sceneCount) {
+function characterBrief(character) {
+  if (!character || !character.appearance) return '';
+  return `
+【固定角色】
+- 角色名：${character.name}
+- 形象：${character.appearance}
+- 性格与口吻：${character.personality || '按主题自然发挥'}
+- 所有镜头必须是同一个角色，毛色、体型、项圈、耳朵等识别点不能变
+- 每个 visualPrompt 开头先原样带上上面这段形象描述，再写这个镜头的动作和环境
+`;
+}
+
+function withCharacter(prompt, character) {
+  const text = String(prompt || '').trim();
+  if (!character || !character.appearance) return text;
+  const marker = character.appearance.slice(0, 12);
+  if (text.includes(marker)) return text;
+  return `${character.appearance}。${text}`;
+}
+
+function buildPlanPrompt(topic, tone, sceneCount, character) {
   return `请为下面这个短视频主题写一份竖屏分镜脚本。
 
 【主题】${topic}
 【口吻】${tone}
 【镜头数量】${sceneCount} 个
 【每个镜头时长】5 秒
+${characterBrief(character)}
 
 要求：
 - 只输出 JSON，不要 Markdown，不要解释
@@ -246,17 +268,20 @@ function cleanNarration(text) {
     .trim();
 }
 
-function normalizePlan(parsed, fallbackTitle, tone, sceneCount) {
+function normalizePlan(parsed, fallbackTitle, tone, sceneCount, character) {
   const scenes = (Array.isArray(parsed.scenes) ? parsed.scenes : [])
     .slice(0, sceneCount)
-    .map((scene, index) => ({
-      id: `s${index + 1}`,
-      title: clampText(scene.title, 40) || `镜头 ${index + 1}`,
-      narration: cleanNarration(clampText(scene.narration, 120)),
-      caption: clampText(scene.caption, 40),
-      visualPrompt: clampText(scene.visualPrompt, 600),
-      duration: 5,
-    }))
+    .map((scene, index) => {
+      const rawPrompt = clampText(scene.visualPrompt, 900);
+      return {
+        id: `s${index + 1}`,
+        title: clampText(scene.title, 40) || `镜头 ${index + 1}`,
+        narration: cleanNarration(clampText(scene.narration, 120)),
+        caption: clampText(scene.caption, 40),
+        visualPrompt: rawPrompt ? withCharacter(rawPrompt, character) : '',
+        duration: 5,
+      };
+    })
     .filter(scene => scene.narration && scene.visualPrompt);
   if (scenes.length < 2) throw new Error('模型返回的镜头太少，请重新生成');
   return {
@@ -273,21 +298,23 @@ async function generatePlan(body = {}) {
   const tone = clampText(body.tone, 20) || '生活口播';
   const sceneCount = Math.max(3, Math.min(MAX_SCENES, Number(body.sceneCount) || 4));
   const model = body.model === 'qwen4-max' ? 'qwen4-max' : 'deepseek-flash';
+  const character = body.characterId ? await characters.getCharacter(body.characterId) : null;
   const content = await callLlm([
     {
       role: 'system',
       content: '你是短视频编导，擅长把普通人的生活话题拆成可拍摄的竖屏分镜。只输出合法 JSON，不要输出 Markdown 代码块。',
     },
-    { role: 'user', content: buildPlanPrompt(topic, tone, sceneCount) },
+    { role: 'user', content: buildPlanPrompt(topic, tone, sceneCount, character) },
   ], model, body.apiKey);
-  return normalizePlan(extractJson(content), topic, tone, sceneCount);
+  return normalizePlan(extractJson(content), topic, tone, sceneCount, character);
 }
 
-function buildScriptPlanPrompt(script, sceneCount) {
+function buildScriptPlanPrompt(script, sceneCount, character) {
   return `请把下面这个剧本拆成 ${sceneCount} 个竖屏短视频镜头，每个镜头 5 秒。
 
 【剧本】
 ${script}
+${characterBrief(character)}
 
 只输出 JSON：
 {
@@ -321,14 +348,15 @@ async function generatePlanFromScript(body = {}) {
   const sceneCount = Math.max(3, Math.min(MAX_SCENES, Number(body.sceneCount) || 4));
   const model = body.model === 'qwen4-max' ? 'qwen4-max' : 'deepseek-flash';
   const fallbackTitle = clampText(body.title, 60) || '剧本改编视频';
+  const character = body.characterId ? await characters.getCharacter(body.characterId) : null;
   const content = await callLlm([
     {
       role: 'system',
       content: '你是短视频编导，擅长把已有剧本拆成可拍摄、适合 AI 视频模型的竖屏分镜。只输出合法 JSON，不要输出 Markdown 代码块。不要改掉剧本的核心事实和台词。',
     },
-    { role: 'user', content: buildScriptPlanPrompt(script, sceneCount) },
+    { role: 'user', content: buildScriptPlanPrompt(script, sceneCount, character) },
   ], model, body.apiKey, 10000);
-  return normalizePlan(extractJson(content), fallbackTitle, '剧本改编', sceneCount);
+  return normalizePlan(extractJson(content), fallbackTitle, '剧本改编', sceneCount, character);
 }
 
 function buildVideoPrompt(scene) {
@@ -767,13 +795,15 @@ async function runJob(job) {
 async function createJob(body = {}) {
   await loadJobs();
   const title = clampText(body.title, 60) || 'AI 视频';
+  const character = body.characterId ? await characters.getCharacter(body.characterId) : null;
   const rawScenes = Array.isArray(body.scenes) ? body.scenes.slice(0, MAX_SCENES) : [];
   if (!rawScenes.length) throw new Error('没有可生成的分镜');
   const scenes = rawScenes.map((scene, index) => {
     const narration = clampText(scene.narration, 120);
-    const visualPrompt = clampText(scene.visualPrompt, 600);
+    const rawPrompt = clampText(scene.visualPrompt, 900);
     if (!narration) throw new Error(`第 ${index + 1} 个镜头缺少口播`);
-    if (!visualPrompt) throw new Error(`第 ${index + 1} 个镜头缺少画面描述`);
+    if (!rawPrompt) throw new Error(`第 ${index + 1} 个镜头缺少画面描述`);
+    const visualPrompt = withCharacter(rawPrompt, character);
     return {
       id: `s${index + 1}`,
       title: clampText(scene.title, 40) || `镜头 ${index + 1}`,
@@ -794,6 +824,8 @@ async function createJob(body = {}) {
   const job = {
     id,
     title,
+    characterId: character?.id || null,
+    characterName: character?.name || '',
     status: 'queued',
     step: '排队中',
     progress: 0,

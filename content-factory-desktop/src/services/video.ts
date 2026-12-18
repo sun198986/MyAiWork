@@ -24,6 +24,8 @@ export interface VideoPlan {
 export interface VideoJob {
   id: string
   title: string
+  characterId?: string | null
+  characterName?: string
   status: 'queued' | 'running' | 'composing' | 'done' | 'failed' | 'cancelled'
   step: string
   progress: number
@@ -57,6 +59,7 @@ export async function planVideo(input: {
   sceneCount: number
   model: ModelChoice
   apiKey: string
+  characterId?: string
 }): Promise<VideoPlan> {
   const resp = await fetch('/api/video/plan', {
     method: 'POST',
@@ -70,6 +73,7 @@ export async function createVideoJob(input: {
   title: string
   scenes: VideoScene[]
   aiLabel?: boolean
+  characterId?: string
 }): Promise<VideoJob> {
   const resp = await fetch('/api/video/jobs', {
     method: 'POST',

@@ -122,6 +122,17 @@ http://127.0.0.1:3425/v1/chat/completions
 - 初稿 `max_tokens: 16000`、温度 0.85；打磨 `max_tokens: 32000`、温度 0.75。DeepSeek 的 reasoning 也计入 completion tokens，给少了会得到空正文或截断。JSON 解析失败时 `requestJson()` 会自动把 token 上限提高约 1.35 倍、降低温度并加严“只输出完整 JSON”的指令重试一次；仍失败才把错误返回给前端
 - 拆视频分镜复用 `videoModule.generatePlanFromScript`，给 `max_tokens: 10000`；输出会经过 `normalizePlan()` 和 `cleanNarration()`，去掉“店员：”“他：”这类说话人标签和括号动作提示，避免 TTS 直接念出来
 
+### 角色模块（2026-12-19）
+
+- `characterModule.js` 管理固定角色：定妆照、形象描述、性格、常驻场景
+- 内置两个角色：`meiqiu`（煤球，全黑梗犬串串、荧光绿项圈）和 `xiaoman`（小满，黄白田园犬、红项圈）
+- 参考图和角色卡存放在 `workspace/videos/characters/<id>/`，该目录在 gitignore 的 `workspace/videos/` 下，**图片不提交**
+- 角色卡文件：`character.json`；参考图只接受 png/jpg/jpeg/webp，按固定文件名读取，ID 只允许小写字母/数字/下划线/短横线
+- 定妆照由 `wan2.7-image-pro` 生成，默认 720×1280，正面/侧面/全身三视图；改完形象描述后可在角色页重新生成
+- 视频接入：`/api/video/plan`、`/api/video/plan-from-script`、`/api/video/jobs` 都接受 `characterId`，服务端会把 `appearance` 原样拼到每个镜头的 `visualPrompt` 开头；`characterId` 也会写进 job，页面重开时能恢复
+- 角色页：左侧「角色」导航 → `CharacterPanel.tsx`；可预览定妆照、点缩略图换主参考、编辑形象描述、生成三视图、设为视频默认角色（`localStorage.cf_video_character`）
+- 注意：目前还没有真正的图生视频首帧接入，视频仍按文字提示词逐镜头生成；同一角色的稳定性靠固定形象描述维持
+
 ### 文章语言风格
 
 `generator.ts` 的 `SYSTEM_PROMPT` 要求所有文章用日常口语写，像跟朋友聊天：
@@ -151,6 +162,7 @@ content-factory-desktop/
 ├─ videoModule.js           # AI 视频：分镜、TTS、视频任务轮询、FFmpeg 合成、任务持久化；含剧本拆分镜
 ├─ scriptModule.js          # 剧本：主题写初稿、按建议反复打磨（只调用文本模型）
 ├─ documentModule.js        # 文档归档：把文字文档写入 workspace/documents，白名单类型、路径安全
+├─ characterModule.js       # 角色：定妆照、形象描述、性格；给视频分镜注入固定角色
 ├─ src/
 │  ├─ App.tsx               # 全局状态、生成流程、发布流程
 │  ├─ theme.tsx             # 主题色、Ant Design ConfigProvider、CSS 变量
@@ -163,6 +175,7 @@ content-factory-desktop/
 │  │  ├─ WechatPanel.tsx    # 公众号：账号定位、选题、长文、封面、排版预览、复制/导出、本机草稿
 │  │  ├─ VideoPanel.tsx     # AI 视频：主题/口吻/镜头数、分镜编辑、任务进度、成片预览与下载
 │  │  ├─ ScriptPanel.tsx    # 剧本工坊：上传/主题初稿、继续打磨、历史版本、拆分镜并跳视频
+│  │  ├─ CharacterPanel.tsx # 角色库：定妆照、主参考切换、编辑形象、生成三视图、设为视频角色
 │  │  ├─ ToutiaoAccountPanel.tsx # 头条号登录、发布进度、定时写稿
 │  │  ├─ HotTopicPanel.tsx
 │  │  ├─ TopicIdeaPanel.tsx
@@ -185,6 +198,7 @@ content-factory-desktop/
 │     ├─ video.ts           # AI 视频 API 客户端（分镜/任务/历史任务/取消/从剧本分镜）
 │     ├─ script.ts          # 剧本 API 客户端 + localStorage 草稿/当前剧本
 │     ├─ documents.ts       # 文档归档 API 客户端（自动写入 workspace/documents）
+│     ├─ characters.ts      # 角色 API 客户端 + cf_video_character 记忆
 │     ├─ publisher.ts       # 发布 API 客户端 + Markdown 转纯文本
 │     ├─ localFeed.ts       # 头条本地频道
 │     ├─ localActivity.ts   # 「用心记录，从你的城市开始」活动任务与话题
@@ -210,9 +224,13 @@ content-factory-desktop/
 | `GET /api/documents/list?kind=` | 列出已归档文档（路径、大小、更新时间） |
 | `POST /api/script/draft` | 按主题/类型/时长生成剧本初稿（只调用文本模型） |
 | `POST /api/script/polish` | 按当前剧本 + 用户建议打磨出新版本，返回改动说明 |
-| `POST /api/video/plan` | 生成视频分镜（只调用文本模型） |
-| `POST /api/video/plan-from-script` | 读取剧本内容，拆成视频分镜，走 `videoModule.generatePlanFromScript` |
-| `POST /api/video/jobs` | 创建 AI 视频任务，立即返回 job；后台执行 TTS/视频/合成 |
+| `GET /api/characters` | 列出固定角色、参考图和当前主参考 |
+| `POST /api/characters/save` | 保存角色名字/性格/形象描述/场景/主参考图 |
+| `POST /api/characters/generate` | 按当前形象描述生成正面/侧面/全身定妆照（生图计费） |
+| `GET /api/characters/file/<id>/<name>` | 读取角色参考图；只允许白名单图片扩展名 |
+| `POST /api/video/plan` | 生成视频分镜（只调用文本模型）；可带 `characterId` 注入固定角色 |
+| `POST /api/video/plan-from-script` | 读取剧本内容，拆成视频分镜，走 `videoModule.generatePlanFromScript`；可带 `characterId` |
+| `POST /api/video/jobs` | 创建 AI 视频任务，立即返回 job；可带 `characterId`；后台执行 TTS/视频/合成 |
 | `GET /api/video/jobs` | 最近 20 个视频任务（页面重开时恢复最近任务） |
 | `GET /api/video/jobs/<id>` | 读取单个任务进度和片段地址 |
 | `POST /api/video/jobs/<id>/cancel` | 标记取消；不撤销已提交的远程视频任务 |
@@ -257,6 +275,7 @@ AI 视频生成物单独放在代码 workspace 下，不进 `%APPDATA%`，也不
 ```
 workspace\videos\
 ├─ jobs\<id>\              # job.json、clip-*.mp4、audio-*.mp3、final.mp4、work\
+├─ characters\<id>\        # character.json + 定妆照 PNG（煤球 / 小满，仅本机）
 └─ samples\                # 手动放进去的演示/检查用成片
 ```
 
@@ -614,6 +633,15 @@ workspace\documents\
 38. **文档归档不是自动推送**
    `documentModule.js` 只负责把文字文档写到 `workspace/documents/`，不会执行 git commit/push。文件按稳定 ID 覆盖写入：剧本用剧本 ID，文章和公众号用 `createdAt`，微头条/评论用原始 ID，视频分镜用标题；重复编辑不会产生大量副本。`/api/documents/save` 只接受 `scripts` / `articles` / `wechat` / `micro-posts` / `comments` / `video-plans` 六类白名单和 `.md/.txt/.json/.html/.csv`，ID 会做路径安全处理，不要扩展成任意路径读写。这个目录故意不 gitignore，但只有用户说「提交代码」（按约定 = 提交 + 推送 + PR）时才会上 GitHub；不要把自动归档改成后台自动 push。
 
+39. **角色形象描述会拼进每个镜头，注意别重复**
+   `videoModule.withCharacter()` 会把 `character.appearance` 加到 `visualPrompt` 开头；如果提示词里已经出现这段的前 12 个字，就不再重复。改角色注入逻辑时，拿 `/api/video/plan` 带 `characterId` 跑一次，检查每个镜头的 `visualPrompt` 只出现一次形象描述。切换角色后旧分镜不会自动变，必须重新生成分镜；`VideoPanel` 用 `planCharacterId` 保证任务只带生成该分镜时的角色。
+
+40. **角色图只在本机，别提交**
+   参考图、角色卡在 `workspace/videos/characters/`，该目录随 `workspace/videos/` 一起 gitignore。`characterModule.js` 的 ID 只允许小写字母/数字/下划线/短横线，图片只允许 png/jpg/jpeg/webp；`/api/characters/file/...` 会拒绝 `..` 和带路径的文件名。重新生成三视图会调用 `wan2.7-image-pro` 三次，属于付费调用，UI 必须保留确认框。当前视频仍是纯文字提示词生成，没有首帧图生视频；想真正锁住同一只狗，下一步才是接入参考图/首帧。
+
+41. **ffmpeg-static 的 exe 可能下载不完整**
+   如果合成阶段报 `spawn UNKNOWN`，先检查 `node_modules/ffmpeg-static/ffmpeg.exe` 的大小和能否直接运行。正常 Windows 构建约 80MB；只有几 MB 或 `cmd` 报「拒绝访问」说明下载被截断，不是路径或权限问题。可临时用 npm 的 `@ffmpeg-installer/win32-x64` 里的 `ffmpeg.exe` 替换，或用 `@ffmpeg-installer/ffmpeg` 作为回退；替换后不用改 `videoModule.js`，重启服务即可。不要把二进制提交进仓库。
+
 ---
 
 ## 11. 当前已完成功能
@@ -652,6 +680,8 @@ workspace\documents\
 - 剧本打磨：可以针对开头、台词、节奏等写修改建议，AI 按建议继续改；每次打磨前自动存历史版本，可恢复
 - 剧本拆分镜：一键把当前剧本拆成 4 个视频镜头并跳到「视频」页，视频页也可以随时「从当前剧本生成分镜」； narration 会清理说话人标签，避免 TTS 念出“店员：”
 - 剧本边界：草稿同时存 localStorage 和 `workspace/documents/scripts/`，不上传平台、不自动生成视频；拆分镜和后续视频生成仍按次计费，由用户确认
+- 角色库：内置煤球（全黑梗犬串串、荧光绿项圈）和小满（黄白田园犬、红项圈），展示定妆照、缩略图换主参考、编辑形象描述/性格/场景、按新描述生成三视图
+- 角色接入视频：视频页可选固定角色，分镜和任务会把形象描述拼进每个镜头；`characterId` 随任务保存，重开可恢复；参考图只存本机，不提交
 - 文档归档：上传/生成的剧本、头条文章、公众号文章、微头条、评论草稿、视频分镜自动写入 `workspace/documents/<kind>/`，Markdown 带元数据，随代码提交到 GitHub
 - 文档目录故意不 gitignore；视频/音频/图片/任务 JSON/登录态仍忽略，归档接口不做任意路径读写，也不后台自动 push
 - 内容智能体（默认首页）：三栏工作台承载每天固定 3 条（记录当地变化 / 本地生活经验 / 今日微头条），按钮依次完成生成、检查、封面配图、活动关联和填入发布页；左侧任务队列、中间执行与确认、右侧产物预览
@@ -665,7 +695,7 @@ workspace\documents\
 - 执行时间线：记录当天真实的开始、生成、检查、填入、发布、失败和本轮结束事件，持久化到本机
 - 正文预览：生成后的标题和正文按当天缓存，刷新/重开仍可查看；换题或跨天失效
 - 发布记录：平台、类型、属于哪一条、标题、状态、来源、时间，最近 20 条
-- 左侧图标导航：「智能体」内容工作台，「热榜」全网热榜，「灵感」选题灵感，「头条」一个模块集中头条热榜、微头条、评论助手、本地投稿、账号与发布，「公众号」长文与封面，「剧本」初稿/打磨/拆分镜，「视频」AI 分镜与成片
+- 左侧图标导航：「智能体」内容工作台，「热榜」全网热榜，「灵感」选题灵感，「头条」一个模块集中头条热榜、微头条、评论助手、本地投稿、账号与发布，「公众号」长文与封面，「剧本」初稿/打磨/拆分镜，「角色」定妆照与固定形象，「视频」AI 分镜与成片
 - 头条模块：左侧只保留一个「头条」入口，模块内用标签切换五个子页，重新进入会回到上次看的子页
 - 仿企业后台的卡片式布局：浅色背景、白色圆角卡片、图标侧栏
 - 5 套主题：经典蓝、葡萄紫、薄荷绿、暖阳橙，以及可自由取色的「自定义」，设置内即时切换并持久化
@@ -678,7 +708,7 @@ workspace\documents\
 
 在新电脑开新会话时，可以直接说：
 
-> 项目在 `content-factory-desktop`，当前分支 `master`。这是一个本地 AI 内容工厂，使用本地 magpie 网关，头条号默认半自动发布：自动填标题/正文/封面/配图，用户在应用内点「确认发布」后才代点平台发布；只有用户手动开启「自动发布」开关后，今日一键创作才会自动提交。剧本工坊支持上传/主题初稿、按建议反复打磨，并可一键拆成视频分镜；所有上传/生成的文字文档自动归档到 `workspace/documents/`，该目录不 gitignore，随代码提交到 GitHub。AI 视频模块走「分镜 → Wan 3.0 片段 → TTS → FFmpeg 合成」，只导出不发布。先读 `HANDOFF.md`、`content-factory-desktop/start.js`、`scriptModule.js`、`documentModule.js` 和 `videoModule.js`。
+> 项目在 `content-factory-desktop`，当前分支 `master`。这是一个本地 AI 内容工厂，使用本地 magpie 网关，头条号默认半自动发布：自动填标题/正文/封面/配图，用户在应用内点「确认发布」后才代点平台发布；只有用户手动开启「自动发布」开关后，今日一键创作才会自动提交。剧本工坊支持上传/主题初稿、按建议反复打磨，并可一键拆成视频分镜；所有上传/生成的文字文档自动归档到 `workspace/documents/`，该目录不 gitignore，随代码提交到 GitHub。AI 视频模块走「分镜 → Wan 3.0 片段 → TTS → FFmpeg 合成」，只导出不发布；角色库内置煤球和小满，可编辑形象描述、重生成定妆照，并把固定角色接进视频分镜。先读 `HANDOFF.md`、`content-factory-desktop/start.js`、`scriptModule.js`、`documentModule.js`、`characterModule.js` 和 `videoModule.js`。
 
 这样即使聊天记录没有同步，也能快速接上项目上下文。
 
