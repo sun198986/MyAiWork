@@ -825,6 +825,14 @@ function startServer() {
         return;
       }
 
+      if (pathname === '/api/characters/create' && req.method === 'POST') {
+        readJsonBody(req)
+          .then(body => characters.createCharacter(body))
+          .then(result => sendCharacterJson(200, { character: result }))
+          .catch(err => sendCharacterJson(400, { error: err.message || '新建角色失败' }));
+        return;
+      }
+
       if (pathname === '/api/characters/save' && req.method === 'POST') {
         readJsonBody(req)
           .then(body => characters.saveCharacter(body))

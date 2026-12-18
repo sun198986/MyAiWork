@@ -20,6 +20,9 @@ export interface Character {
   updatedAt: string
 }
 
+export const DEFAULT_CHARACTER_STYLE = '真实生活纪实摄影，浅景深，毛发细节清晰。竖版 9:16 构图。'
+  + '画面中不要出现任何文字、字母、数字、招牌、logo、水印；不要出现人物；不要出现其他动物。'
+
 export interface CharacterSaveInput {
   id: string
   name?: string
@@ -50,6 +53,23 @@ export async function listCharacters(): Promise<Character[]> {
   const resp = await fetch('/api/characters')
   const data = await readJson(resp)
   return Array.isArray(data.characters) ? data.characters : []
+}
+
+export async function createCharacter(input: {
+  name: string
+  species?: string
+  personality?: string
+  appearance: string
+  style?: string
+  scene?: string
+}): Promise<Character> {
+  const resp = await fetch('/api/characters/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const data = await readJson(resp)
+  return data.character
 }
 
 export async function saveCharacter(input: CharacterSaveInput): Promise<Character> {

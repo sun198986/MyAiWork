@@ -10,6 +10,7 @@
  * - 参考图只接收 png/jpg/jpeg/webp，只按固定文件名读取
  * - 形象描述会被拼进分镜和视频提示词，修改后重新生成定妆照即可生效
  */
+const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const { requestImage, detectImage } = require('./aiImageBackground');
@@ -203,6 +204,30 @@ async function getCharacter(id) {
   return loadCharacter(id);
 }
 
+async function createCharacter(body = {}) {
+  const name = clampText(body.name, 40);
+  if (!name) throw new Error('先给角色起个名字');
+  const appearance = clampText(body.appearance, MAX_APPEARANCE);
+  if (!appearance) throw new Error('形象描述不能为空');
+
+  let id = '';
+  do {
+    id = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  } while (fs.existsSync(path.join(DATA_DIR, id)));
+
+  const now = new Date().toISOString();
+  const character = normalizeMeta({
+    ...body,
+    id,
+    name,
+    appearance,
+    updatedAt: now,
+  }, { id, name });
+  character.id = id;
+  await writeStored(character);
+  return loadCharacter(id);
+}
+
 async function saveCharacter(body = {}) {
   const id = normalizeId(body.id);
   if (!id) throw new Error('缺少角色 ID');
@@ -293,6 +318,7 @@ module.exports = {
   DATA_DIR,
   buildPrompt,
   contentTypeFor,
+  createCharacter,
   generateCharacterImages,
   getCharacter,
   listCharacters,

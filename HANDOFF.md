@@ -130,7 +130,7 @@ http://127.0.0.1:3425/v1/chat/completions
 - 角色卡文件：`character.json`；参考图只接受 png/jpg/jpeg/webp，按固定文件名读取，ID 只允许小写字母/数字/下划线/短横线
 - 定妆照由 `wan2.7-image-pro` 生成，默认 720×1280，正面/侧面/全身三视图；改完形象描述后可在角色页重新生成
 - 视频接入：`/api/video/plan`、`/api/video/plan-from-script`、`/api/video/jobs` 都接受 `characterId`，服务端会把 `appearance` 原样拼到每个镜头的 `visualPrompt` 开头；`characterId` 也会写进 job，页面重开时能恢复
-- 角色页：左侧「角色」导航 → `CharacterPanel.tsx`；可预览定妆照、点缩略图换主参考、编辑形象描述、生成三视图、设为视频默认角色（`localStorage.cf_video_character`）
+- 角色页：左侧「角色」导航 → `CharacterPanel.tsx`；可新建角色、预览定妆照、点缩略图换主参考、编辑形象描述、生成三视图、设为视频默认角色（`localStorage.cf_video_character`）
 - 注意：目前还没有真正的图生视频首帧接入，视频仍按文字提示词逐镜头生成；同一角色的稳定性靠固定形象描述维持
 
 ### 文章语言风格
@@ -225,6 +225,7 @@ content-factory-desktop/
 | `POST /api/script/draft` | 按主题/类型/时长生成剧本初稿（只调用文本模型） |
 | `POST /api/script/polish` | 按当前剧本 + 用户建议打磨出新版本，返回改动说明 |
 | `GET /api/characters` | 列出固定角色、参考图和当前主参考 |
+| `POST /api/characters/create` | 新建角色；名字和形象描述必填，返回新角色 |
 | `POST /api/characters/save` | 保存角色名字/性格/形象描述/场景/主参考图 |
 | `POST /api/characters/generate` | 按当前形象描述生成正面/侧面/全身定妆照（生图计费） |
 | `GET /api/characters/file/<id>/<name>` | 读取角色参考图；只允许白名单图片扩展名 |
