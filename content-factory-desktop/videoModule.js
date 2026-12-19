@@ -359,23 +359,50 @@ async function generatePlanFromScript(body = {}) {
   return normalizePlan(extractJson(content), fallbackTitle, '剧本改编', sceneCount, character);
 }
 
-function buildVideoPrompt(scene) {
-  return `${scene.visualPrompt}。竖屏 9:16 构图，真实生活纪实摄影风格，镜头稳定，自然光，浅景深，画面干净；不要出现任何文字、字幕、logo、水印；不要出现清晰可辨认的人物正脸；不要出现血腥、暴力、擦边内容。`;
+function buildVideoPrompt(scene, hasReference = false) {
+  const referenceHint = hasReference
+    ? '以参考图中的这只狗为唯一主角，保持它的脸型、毛色、体型和项圈完全一致。'
+    : '';
+  return `${referenceHint}${scene.visualPrompt}。竖屏 9:16 构图，真实生活纪实摄影风格，镜头稳定，自然光，浅景深，画面干净；不要出现任何文字、字幕、logo、水印；不要出现清晰可辨认的人物正脸；不要出现血腥、暴力、擦边内容。`;
 }
 
-async function createVideoTask(prompt, seconds) {
+/**
+ * 把角色主参考图压成 720px 宽的 JPEG，再转成 data URI。
+ * /v1/videos 的图生视频字段是 input_reference（不是 image）。
+ */
+async function buildReferenceDataUri(character, workDir) {
+  if (!character?.id || !character.primaryImage) return null;
+  const source = characters.resolveImagePath(character.id, character.primaryImage);
+  if (!source || !fs.existsSync(source)) return null;
+  const outFile = path.join(workDir, `reference-${character.id}.jpg`);
+  await runProcess(ffmpegPath, [
+    '-y',
+    '-i', source,
+    '-vf', 'scale=720:-2:flags=lanczos',
+    '-q:v', '3',
+    '-frames:v', '1',
+    outFile,
+  ]);
+  const buffer = await fsp.readFile(outFile);
+  if (!buffer.length) return null;
+  return `data:image/jpeg;base64,${buffer.toString('base64')}`;
+}
+
+async function createVideoTask(prompt, seconds, referenceDataUri) {
+  const body = {
+    model: VIDEO_MODEL,
+    prompt,
+    size: VIDEO_SIZE,
+    seconds: String(seconds || VIDEO_SECONDS),
+  };
+  if (referenceDataUri) body.input_reference = referenceDataUri;
   const json = await fetchJson(`${GATEWAY}/v1/videos`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: 'Bearer magpie',
     },
-    body: JSON.stringify({
-      model: VIDEO_MODEL,
-      prompt,
-      size: VIDEO_SIZE,
-      seconds: String(seconds || VIDEO_SECONDS),
-    }),
+    body: JSON.stringify(body),
   }, 60000);
   const taskId = json.id || json.data?.id || json.video_id || json.task_id;
   if (!taskId) {
@@ -446,8 +473,8 @@ async function downloadVideoContent(taskId, filePath) {
   await fsp.writeFile(filePath, buffer);
 }
 
-async function generateVideoClip(scene, outFile, onProgress) {
-  const created = await createVideoTask(buildVideoPrompt(scene), VIDEO_SECONDS);
+async function generateVideoClip(scene, outFile, onProgress, referenceDataUri) {
+  const created = await createVideoTask(buildVideoPrompt(scene, Boolean(referenceDataUri)), VIDEO_SECONDS, referenceDataUri);
   onProgress?.(8, '已提交视频任务');
   if (created.url) {
     onProgress?.(60, '正在下载视频');
@@ -792,6 +819,16 @@ async function runJob(job) {
 
     job.step = '生成视频片段';
     await saveJob(job);
+
+    // 图生视频：把角色主图作为 input_reference 传给视频模型，锁住长相。
+    let referenceDataUri = null;
+    if (job.characterId) {
+      const character = await characters.getCharacter(job.characterId).catch(() => null);
+      referenceDataUri = await buildReferenceDataUri(character, job.dir).catch(() => null);
+      job.referenceImage = referenceDataUri ? character?.primaryImage || '' : '';
+      await saveJob(job);
+    }
+
     await pool(job.scenes, 2, async (scene) => {
       if (job.cancelled) throw new Error('任务已取消');
       scene.status = 'video';
@@ -803,7 +840,7 @@ async function runJob(job) {
         if (typeof progress === 'number') scene.progress = Math.max(scene.progress || 0, Math.min(80, 20 + Math.round(progress * 0.75)));
         if (step) job.step = `${step} · ${scene.title}`;
         void saveJob(job);
-      });
+      }, referenceDataUri);
       if (job.cancelled) throw new Error('任务已取消');
       scene.videoPath = videoFile;
       scene.videoUrl = `/api/video/files/${job.id}/clip-${scene.id}.mp4`;

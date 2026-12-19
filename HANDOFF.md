@@ -104,11 +104,13 @@ http://127.0.0.1:3425/v1/chat/completions
   - 请求：`POST http://127.0.0.1:3425/v1/audio/speech`，body 至少 `{ model, input, response_format: "mp3" }`；不传 `voice` 使用默认音色
   - 已验证短中文返回 `200 audio/mpeg`，MP3 文件有效；`voice: Cherry/Serena/Ethan/longxiaochun` 都返回 400（`[cosyvoice:]Engine error [411]`），当前网关不支持切换音色
   - 多角色对话用每个镜头的 `voicePitch` 变调区分：0.7–1.3，`<1` 更低沉、`>1` 更亮；`synthesizeSpeech()` 用 ffmpeg `asetrate + atempo` 保持时长，失败自动回退原始配音
-- 视频生成：`bailian-token-plan/wan3.0-video`
+- 视频生成：`bailian-token-plan/wan3.0-video`（备选 `bailian-token-plan/happywan`）
   - 网关提供 OpenAI 风格异步接口：`POST /v1/videos`、`GET /v1/videos/{id}`、`GET /v1/videos/{id}/content`
-  - 已烟测：body `{ model, prompt, size: "720x1280", seconds: "5" }` 返回 `status: queued` 和 `id`；轮询到 `completed` 后 `/content` 返回 MP4（720×1280、5.04 秒、H.264 + AAC）
+  - 已烟测：body `{ model, prompt, size: "720x1280", seconds: "5" }` 返回 `status: queued` 和 `id`；轮询到 `completed` 后 `/content` 返回 MP4（720×1280、5 秒、24fps、H.264 + 空 AAC 音轨）
+  - **图生视频字段是 `input_reference`（不是 `image`/`image_url`/`first_frame_image`）**：传 data URI 或 URL 即可锁住角色长相；`image` 等字段会被静默忽略。两个模型都实测支持 `input_reference`
+  - 网关结构还支持 `reference_images`（多图数组）和 `last_frame`，多角色同框尚未验证
   - `seconds` 必须是 ≥1 的整数（字符串可接受）；`size` 不严格校验，传非标准尺寸会被模型换成最近的合法尺寸
-  - 视频模型只能选视频类模型：qwen4-max 等文本模型会返回 `can't make videos`；`bailian-token-plan/happywan` 也是候选
+  - 视频模型只能选视频类模型：qwen4-max 等文本模型会返回 `can't make videos`
   - 网关没有取消接口（`DELETE`/`/cancel` 都是 404）；任务一旦提交就会继续跑，UI 的「取消」只停止后续镜头和合成，不能退已提交的远程任务
 - 实现文件：`videoModule.js`（分镜、TTS、视频任务、FFmpeg）、`src/components/VideoPanel.tsx`、`src/services/video.ts`
 - 链路：LLM 分镜 → 并行 TTS → 逐镜头 `/v1/videos` 异步轮询 → 下载片段 → FFmpeg 统一 1080×1920 → concat + ASS 字幕 + AAC 混音 → `final.mp4`
@@ -126,13 +128,14 @@ http://127.0.0.1:3425/v1/chat/completions
 ### 角色模块（2026-12-19）
 
 - `characterModule.js` 管理固定角色：定妆照、形象描述、性格、常驻场景
-- 内置两个角色：`meiqiu`（煤球，全黑梗犬串串、荧光绿项圈）和 `xiaoman`（小满，黄白田园犬、红项圈）
+- 内置两个角色：`meiqiu`（煤球，黑色拉布拉多幼犬、荧光绿项圈）和 `xiaoman`（小满，奶油色金毛寻回犬幼犬、细红项圈）；2026-12-19 从中华田园犬改成标准犬，旧图移到各自目录的 `legacy/`，整体备份在 `workspace/videos/character-backups/2026-12-19/`
 - 参考图和角色卡存放在 `workspace/videos/characters/<id>/`，该目录在 gitignore 的 `workspace/videos/` 下，**图片不提交**
 - 角色卡文件：`character.json`；参考图只接受 png/jpg/jpeg/webp，按固定文件名读取，ID 只允许小写字母/数字/下划线/短横线
 - 定妆照由 `wan2.7-image-pro` 生成，默认 720×1280，正面/侧面/全身三视图；改完形象描述后可在角色页重新生成
 - 视频接入：`/api/video/plan`、`/api/video/plan-from-script`、`/api/video/jobs` 都接受 `characterId`，服务端会把 `appearance` 原样拼到每个镜头的 `visualPrompt` 开头；`characterId` 也会写进 job，页面重开时能恢复
 - 角色页：左侧「角色」导航 → `CharacterPanel.tsx`；可新建角色、预览定妆照、点缩略图换主参考、编辑形象描述、生成三视图、设为视频默认角色（`localStorage.cf_video_character`）
-- 注意：目前还没有真正的图生视频首帧接入，视频仍按文字提示词逐镜头生成；同一角色的稳定性靠固定形象描述维持
+- 图生视频已接入：`runJob` 会把角色主参考图压成 720px JPEG，作为 `input_reference` 传给 `/v1/videos`；`videoModule.js` 的 `buildReferenceDataUri()` 负责转换，job 里的 `referenceImage` 可确认是否用上
+- 烟测任务 `vmxu5prbl2bb0`（新煤球，2 镜头）已验证：新角色形象、绿项圈、白胸口保持一致，嘴部有开合；仍有轻微“模型理想化”漂移，重要镜头建议一镜多出、挑最像的
 
 ### 文章语言风格
 
@@ -611,7 +614,7 @@ workspace\documents\
    `/api/video/jobs` 创建后会立即在后台跑：每个镜头 1 次 TTS + 1 次视频模型，最后 1 次 FFmpeg。视频模型一次 5 秒片段约几十秒到几分钟；失败时 `runJob` 会标记失败并保留已生成片段，但**不会自动重试**，以免重复扣费。UI 的「取消」只能阻止后续镜头/合成，网关没有远程取消接口，已提交的视频任务仍会跑完。完整生成前必须弹出费用确认；默认建议先「试跑 1 个镜头」。
 
 31. **视频接口参数与返回**
-   `POST /v1/videos` 实测接受 `{ model, prompt, size: "720x1280", seconds: "5" }`，返回 `{ id, status: "queued", progress }`；轮询 `GET /v1/videos/{id}`，完成状态是 `completed`，进度可能长时间停在 0，完成后直接到 100；下载走 `GET /v1/videos/{id}/content`。不要传 `n: 0` 或非标准 `size`（网关不校验，但模型会产出别的尺寸，合成时会被裁切）。文本模型不能用于视频，网关会返回 `can't make videos`。`wan3.0-video` 是目前验证可用的百炼视频模型。
+   `POST /v1/videos` 实测接受 `{ model, prompt, size: "720x1280", seconds: "5" }`，返回 `{ id, status: "queued", progress }`；轮询 `GET /v1/videos/{id}`，完成状态是 `completed`，进度可能长时间停在 0，完成后直接到 100；下载走 `GET /v1/videos/{id}/content`。不要传 `n: 0` 或非标准 `size`（网关不校验，但模型会产出别的尺寸，合成时会被裁切）。文本模型不能用于视频，网关会返回 `can't make videos`。`wan3.0-video` 和 `happywan` 都验证可用。图生视频必须用 `input_reference` 字段；`image`、`image_url`、`img_url`、`first_frame_image` 都会被静默忽略，看起来“模型不读图”，实际是字段名错了。
 
 32. **FFmpeg / ffprobe 由 npm 静态包提供**
    `ffmpeg-static` 和 `ffprobe-static` 已加入依赖，不要假设系统 PATH 里有 ffmpeg。Windows 路径分别是 `node_modules/ffmpeg-static/ffmpeg.exe` 和 `node_modules/ffprobe-static/bin/win32/x64/ffprobe.exe`。若以后打包 Electron，需要把这两个二进制从 asar 解包（`asarUnpack`），否则子进程无法执行。合成时统一用 `cwd: job.dir` + 相对文件名，避免 Windows 中文路径和盘符冒号导致 `subtitles`/`concat` 滤镜解析失败。
@@ -639,7 +642,7 @@ workspace\documents\
    `videoModule.withCharacter()` 会把 `character.appearance` 加到 `visualPrompt` 开头；如果提示词里已经出现这段的前 12 个字，就不再重复。改角色注入逻辑时，拿 `/api/video/plan` 带 `characterId` 跑一次，检查每个镜头的 `visualPrompt` 只出现一次形象描述。切换角色后旧分镜不会自动变，必须重新生成分镜；`VideoPanel` 用 `planCharacterId` 保证任务只带生成该分镜时的角色。
 
 40. **角色图只在本机，别提交**
-   参考图、角色卡在 `workspace/videos/characters/`，该目录随 `workspace/videos/` 一起 gitignore。`characterModule.js` 的 ID 只允许小写字母/数字/下划线/短横线，图片只允许 png/jpg/jpeg/webp；`/api/characters/file/...` 会拒绝 `..` 和带路径的文件名。重新生成三视图会调用 `wan2.7-image-pro` 三次，属于付费调用，UI 必须保留确认框。当前视频仍是纯文字提示词生成，没有首帧图生视频；想真正锁住同一只狗，下一步才是接入参考图/首帧。
+   参考图、角色卡在 `workspace/videos/characters/`，该目录随 `workspace/videos/` 一起 gitignore。`characterModule.js` 的 ID 只允许小写字母/数字/下划线/短横线，图片只允许 png/jpg/jpeg/webp；`/api/characters/file/...` 会拒绝 `..` 和带路径的文件名。重新生成三视图会调用 `wan2.7-image-pro` 三次，属于付费调用，UI 必须保留确认框。当前已接入图生视频：`runJob` 会把 `primaryImage` 压成 720px JPEG，作为 `input_reference` 传给视频模型；旧版“纯文字生成”的说明已过期。改角色主图后，新任务自动生效，旧任务不追溯。
 
 41. **ffmpeg-static 的 exe 可能下载不完整**
    如果合成阶段报 `spawn UNKNOWN`，先检查 `node_modules/ffmpeg-static/ffmpeg.exe` 的大小和能否直接运行。正常 Windows 构建约 80MB；只有几 MB 或 `cmd` 报「拒绝访问」说明下载被截断，不是路径或权限问题。可临时用 npm 的 `@ffmpeg-installer/win32-x64` 里的 `ffmpeg.exe` 替换，或用 `@ffmpeg-installer/ffmpeg` 作为回退；替换后不用改 `videoModule.js`，重启服务即可。不要把二进制提交进仓库。
@@ -687,9 +690,9 @@ workspace\documents\
 - 剧本打磨：可以针对开头、台词、节奏等写修改建议，AI 按建议继续改；每次打磨前自动存历史版本，可恢复
 - 剧本拆分镜：一键把当前剧本拆成 4 个视频镜头并跳到「视频」页，视频页也可以随时「从当前剧本生成分镜」； narration 会清理说话人标签，避免 TTS 念出“店员：”
 - 剧本边界：草稿同时存 localStorage 和 `workspace/documents/scripts/`，不上传平台、不自动生成视频；拆分镜和后续视频生成仍按次计费，由用户确认
-- 角色库：内置煤球（全黑梗犬串串、荧光绿项圈）和小满（黄白田园犬、红项圈），展示定妆照、缩略图换主参考、编辑形象描述/性格/场景、按新描述生成三视图
-- 角色接入视频：视频页可选固定角色，分镜和任务会把形象描述拼进每个镜头；`characterId` 随任务保存，重开可恢复；参考图只存本机，不提交
-- 对话样例：支持双角色一问一答的分镜写法，每个镜头可带 `voicePitch` 变调区分角色；当前仍是画外配音 + 反应镜头，不做嘴型同步
+- 角色库：内置煤球（黑色拉布拉多幼犬、荧光绿项圈）和小满（奶油色金毛幼犬、细红项圈），展示定妆照、缩略图换主参考、编辑形象描述/性格/场景、按新描述生成三视图
+- 角色接入视频：视频页可选固定角色，分镜和任务会把形象描述拼进每个镜头，并把角色主图作为 `input_reference` 锁住长相；`characterId` 随任务保存，重开可恢复；参考图只存本机，不提交
+- 对话样例：支持双角色一问一答的分镜写法，每个镜头可带 `voicePitch` 变调区分角色；嘴部由视频模型按提示词生成开合，仍不是逐字口型同步
 - 文档归档：上传/生成的剧本、头条文章、公众号文章、微头条、评论草稿、视频分镜自动写入 `workspace/documents/<kind>/`，Markdown 带元数据，随代码提交到 GitHub
 - 文档目录故意不 gitignore；视频/音频/图片/任务 JSON/登录态仍忽略，归档接口不做任意路径读写，也不后台自动 push
 - 内容智能体（默认首页）：三栏工作台承载每天固定 3 条（记录当地变化 / 本地生活经验 / 今日微头条），按钮依次完成生成、检查、封面配图、活动关联和填入发布页；左侧任务队列、中间执行与确认、右侧产物预览
