@@ -108,7 +108,8 @@ http://127.0.0.1:3425/v1/chat/completions
   - 网关提供 OpenAI 风格异步接口：`POST /v1/videos`、`GET /v1/videos/{id}`、`GET /v1/videos/{id}/content`
   - 已烟测：body `{ model, prompt, size: "720x1280", seconds: "5" }` 返回 `status: queued` 和 `id`；轮询到 `completed` 后 `/content` 返回 MP4（720×1280、5 秒、24fps、H.264 + 空 AAC 音轨）
   - **图生视频字段是 `input_reference`（不是 `image`/`image_url`/`first_frame_image`）**：传 data URI 或 URL 即可锁住角色长相；`image` 等字段会被静默忽略。两个模型都实测支持 `input_reference`
-  - 网关结构还支持 `reference_images`（多图数组）和 `last_frame`，多角色同框尚未验证
+  - `reference_images` 已验证（2026-12-19）：传 `[煤球图, 小满图]` 数组，顺序对应画面左右，两只狗同框且各自保持毛色、白胸口、项圈；提示词只写“参考图1/2里的狗”，不写毛色也能分开。`last_frame` 尚未验证
+  - 双狗同框烟测：`wan3.0-video`、5 秒、720×1280，输出黑拉布拉多（左）+ 奶油金毛（右），两张参考图没有串味；测试片在 `chat-scratch/duo-ref-test-4c9a/duo.mp4`（不在仓库）
   - `seconds` 必须是 ≥1 的整数（字符串可接受）；`size` 不严格校验，传非标准尺寸会被模型换成最近的合法尺寸
   - 视频模型只能选视频类模型：qwen4-max 等文本模型会返回 `can't make videos`
   - 网关没有取消接口（`DELETE`/`/cancel` 都是 404）；任务一旦提交就会继续跑，UI 的「取消」只停止后续镜头和合成，不能退已提交的远程任务
