@@ -110,6 +110,7 @@ http://127.0.0.1:3425/v1/chat/completions
   - **图生视频字段是 `input_reference`（不是 `image`/`image_url`/`first_frame_image`）**：传 data URI 或 URL 即可锁住角色长相；`image` 等字段会被静默忽略。两个模型都实测支持 `input_reference`
   - `reference_images` 已验证（2026-12-19）：传 `[煤球图, 小满图]` 数组，顺序对应画面左右，两只狗同框且各自保持毛色、白胸口、项圈；提示词只写“参考图1/2里的狗”，不写毛色也能分开。`last_frame` 尚未验证
   - 双狗同框烟测：`wan3.0-video`、5 秒、720×1280，输出黑拉布拉多（左）+ 奶油金毛（右），两张参考图没有串味；测试片在 `chat-scratch/duo-ref-test-4c9a/duo.mp4`（不在仓库）
+  - 15 秒双狗成片 `vmxu6x54h40b8`：3 个 5 秒镜头、`characterIds: ["meiqiu","xiaoman"]`、`captions: false`，TTS 三句对话，1080×1920、15.02 秒；成片副本在 `workspace/videos/samples/meiqiu-xiaoman-park-dialogue-15s.mp4`（gitignore）
   - `seconds` 必须是 ≥1 的整数（字符串可接受）；`size` 不严格校验，传非标准尺寸会被模型换成最近的合法尺寸
   - 视频模型只能选视频类模型：qwen4-max 等文本模型会返回 `can't make videos`
   - 网关没有取消接口（`DELETE`/`/cancel` 都是 404）；任务一旦提交就会继续跑，UI 的「取消」只停止后续镜头和合成，不能退已提交的远程任务
@@ -133,9 +134,10 @@ http://127.0.0.1:3425/v1/chat/completions
 - 参考图和角色卡存放在 `workspace/videos/characters/<id>/`，该目录在 gitignore 的 `workspace/videos/` 下，**图片不提交**
 - 角色卡文件：`character.json`；参考图只接受 png/jpg/jpeg/webp，按固定文件名读取，ID 只允许小写字母/数字/下划线/短横线
 - 定妆照由 `wan2.7-image-pro` 生成，默认 720×1280，正面/侧面/全身三视图；改完形象描述后可在角色页重新生成
-- 视频接入：`/api/video/plan`、`/api/video/plan-from-script`、`/api/video/jobs` 都接受 `characterId`，服务端会把 `appearance` 原样拼到每个镜头的 `visualPrompt` 开头；`characterId` 也会写进 job，页面重开时能恢复
+- 视频接入：`/api/video/plan`、`/api/video/plan-from-script` 接受单个 `characterId`；`/api/video/jobs` 还接受 `characterIds` 数组（最多 2 个），服务端会把各角色 `appearance` 拼到每个镜头的 `visualPrompt` 开头；角色 ID 会写进 job，页面重开时能恢复
 - 角色页：左侧「角色」导航 → `CharacterPanel.tsx`；可新建角色、预览定妆照、点缩略图换主参考、编辑形象描述、生成三视图、设为视频默认角色（`localStorage.cf_video_character`）
 - 图生视频已接入：`runJob` 会把角色主参考图压成 720px JPEG，作为 `input_reference` 传给 `/v1/videos`；`videoModule.js` 的 `buildReferenceDataUri()` 负责转换，job 里的 `referenceImage` 可确认是否用上
+- 双角色已接入：`/api/video/jobs` 可传 `characterIds: ["meiqiu","xiaoman"]`（最多 2 个），服务端把两张主图作为 `reference_images` 数组传给视频模型，按数组顺序对应参考图 1/2；`captions: false` 可只保留 AI 角标、不烧字幕
 - 烟测任务 `vmxu5prbl2bb0`（新煤球，2 镜头）已验证：新角色形象、绿项圈、白胸口保持一致，嘴部有开合；仍有轻微“模型理想化”漂移，重要镜头建议一镜多出、挑最像的
 
 ### 文章语言风格
@@ -236,7 +238,7 @@ content-factory-desktop/
 | `GET /api/characters/file/<id>/<name>` | 读取角色参考图；只允许白名单图片扩展名 |
 | `POST /api/video/plan` | 生成视频分镜（只调用文本模型）；可带 `characterId` 注入固定角色 |
 | `POST /api/video/plan-from-script` | 读取剧本内容，拆成视频分镜，走 `videoModule.generatePlanFromScript`；可带 `characterId` |
-| `POST /api/video/jobs` | 创建 AI 视频任务，立即返回 job；可带 `characterId`；每个镜头可带 `voicePitch`（0.7–1.3）做角色变调；后台执行 TTS/视频/合成 |
+| `POST /api/video/jobs` | 创建 AI 视频任务，立即返回 job；可带 `characterId` 或 `characterIds`（最多 2 个）；`captions: false` 关闭字幕；每个镜头可带 `voicePitch`（0.7–1.3）做角色变调；后台执行 TTS/视频/合成 |
 | `GET /api/video/jobs` | 最近 20 个视频任务（页面重开时恢复最近任务） |
 | `GET /api/video/jobs/<id>` | 读取单个任务进度和片段地址 |
 | `POST /api/video/jobs/<id>/cancel` | 标记取消；不撤销已提交的远程视频任务 |
@@ -693,7 +695,7 @@ workspace\documents\
 - 剧本边界：草稿同时存 localStorage 和 `workspace/documents/scripts/`，不上传平台、不自动生成视频；拆分镜和后续视频生成仍按次计费，由用户确认
 - 角色库：内置煤球（黑色拉布拉多幼犬、荧光绿项圈）和小满（奶油色金毛幼犬、细红项圈），展示定妆照、缩略图换主参考、编辑形象描述/性格/场景、按新描述生成三视图
 - 角色接入视频：视频页可选固定角色，分镜和任务会把形象描述拼进每个镜头，并把角色主图作为 `input_reference` 锁住长相；`characterId` 随任务保存，重开可恢复；参考图只存本机，不提交
-- 对话样例：支持双角色一问一答的分镜写法，每个镜头可带 `voicePitch` 变调区分角色；嘴部由视频模型按提示词生成开合，仍不是逐字口型同步
+- 对话样例：支持双角色一问一答的分镜写法，每个镜头可带 `voicePitch` 变调区分角色；双角色任务可同框（两张参考图），已产出 15 秒样片 `vmxu6x54h40b8`；嘴部由视频模型按提示词生成开合，仍不是逐字口型同步
 - 文档归档：上传/生成的剧本、头条文章、公众号文章、微头条、评论草稿、视频分镜自动写入 `workspace/documents/<kind>/`，Markdown 带元数据，随代码提交到 GitHub
 - 文档目录故意不 gitignore；视频/音频/图片/任务 JSON/登录态仍忽略，归档接口不做任意路径读写，也不后台自动 push
 - 内容智能体（默认首页）：三栏工作台承载每天固定 3 条（记录当地变化 / 本地生活经验 / 今日微头条），按钮依次完成生成、检查、封面配图、活动关联和填入发布页；左侧任务队列、中间执行与确认、右侧产物预览

@@ -230,6 +230,16 @@ function withCharacter(prompt, character) {
   return `${character.appearance}。${text}`;
 }
 
+function withCharacters(prompt, characterList) {
+  const text = String(prompt || '').trim();
+  const missing = (characterList || []).filter(character => {
+    if (!character?.appearance) return false;
+    return !text.includes(character.appearance.slice(0, 12));
+  });
+  if (!missing.length) return text;
+  return `${missing.map(character => character.appearance).join('。')}。${text}`;
+}
+
 function buildPlanPrompt(topic, tone, sceneCount, character) {
   return `请为下面这个短视频主题写一份竖屏分镜脚本。
 
@@ -359,10 +369,13 @@ async function generatePlanFromScript(body = {}) {
   return normalizePlan(extractJson(content), fallbackTitle, '剧本改编', sceneCount, character);
 }
 
-function buildVideoPrompt(scene, hasReference = false) {
-  const referenceHint = hasReference
-    ? '以参考图中的这只狗为唯一主角，保持它的脸型、毛色、体型和项圈完全一致。'
-    : '';
+function buildVideoPrompt(scene, referenceCount = 0) {
+  let referenceHint = '';
+  if (referenceCount > 1) {
+    referenceHint = '以参考图1和参考图2中的两只狗为唯一主角，保持它们各自的脸型、毛色、体型和项圈完全一致，不要串换形象。';
+  } else if (referenceCount === 1) {
+    referenceHint = '以参考图中的这只狗为唯一主角，保持它的脸型、毛色、体型和项圈完全一致。';
+  }
   return `${referenceHint}${scene.visualPrompt}。竖屏 9:16 构图，真实生活纪实摄影风格，镜头稳定，自然光，浅景深，画面干净；不要出现任何文字、字幕、logo、水印；不要出现清晰可辨认的人物正脸；不要出现血腥、暴力、擦边内容。`;
 }
 
@@ -388,14 +401,17 @@ async function buildReferenceDataUri(character, workDir) {
   return `data:image/jpeg;base64,${buffer.toString('base64')}`;
 }
 
-async function createVideoTask(prompt, seconds, referenceDataUri) {
+async function createVideoTask(prompt, seconds, referenceDataUris) {
+  const references = (Array.isArray(referenceDataUris) ? referenceDataUris : [referenceDataUris])
+    .filter(Boolean);
   const body = {
     model: VIDEO_MODEL,
     prompt,
     size: VIDEO_SIZE,
     seconds: String(seconds || VIDEO_SECONDS),
   };
-  if (referenceDataUri) body.input_reference = referenceDataUri;
+  if (references.length > 1) body.reference_images = references;
+  else if (references.length === 1) body.input_reference = references[0];
   const json = await fetchJson(`${GATEWAY}/v1/videos`, {
     method: 'POST',
     headers: {
@@ -473,8 +489,10 @@ async function downloadVideoContent(taskId, filePath) {
   await fsp.writeFile(filePath, buffer);
 }
 
-async function generateVideoClip(scene, outFile, onProgress, referenceDataUri) {
-  const created = await createVideoTask(buildVideoPrompt(scene, Boolean(referenceDataUri)), VIDEO_SECONDS, referenceDataUri);
+async function generateVideoClip(scene, outFile, onProgress, referenceDataUris) {
+  const references = (Array.isArray(referenceDataUris) ? referenceDataUris : [referenceDataUris])
+    .filter(Boolean);
+  const created = await createVideoTask(buildVideoPrompt(scene, references.length), VIDEO_SECONDS, references);
   onProgress?.(8, '已提交视频任务');
   if (created.url) {
     onProgress?.(60, '正在下载视频');
@@ -681,7 +699,7 @@ function buildAss(job, durations) {
   let cursor = 0;
   job.scenes.forEach((scene, index) => {
     const duration = durations[index];
-    const captionLines = wrapCaption(scene.caption || scene.narration);
+    const captionLines = job.captions === false ? [] : wrapCaption(scene.caption || scene.narration);
     if (captionLines.length) {
       const caption = captionLines.map(escapeAss).join('\\N');
       header.push(`Dialogue: 0,${assTime(cursor)},${assTime(cursor + duration)},Caption,,0,0,0,,${caption}`);
@@ -820,14 +838,22 @@ async function runJob(job) {
     job.step = '生成视频片段';
     await saveJob(job);
 
-    // 图生视频：把角色主图作为 input_reference 传给视频模型，锁住长相。
-    let referenceDataUri = null;
-    if (job.characterId) {
-      const character = await characters.getCharacter(job.characterId).catch(() => null);
-      referenceDataUri = await buildReferenceDataUri(character, job.dir).catch(() => null);
-      job.referenceImage = referenceDataUri ? character?.primaryImage || '' : '';
-      await saveJob(job);
+    // 图生视频：单角色传 input_reference，双角色传 reference_images 数组，锁住各自长相。
+    const characterIds = Array.isArray(job.characterIds) && job.characterIds.length
+      ? job.characterIds
+      : (job.characterId ? [job.characterId] : []);
+    const referenceDataUris = [];
+    const referenceImages = [];
+    for (const id of characterIds) {
+      const character = await characters.getCharacter(id).catch(() => null);
+      const uri = await buildReferenceDataUri(character, job.dir).catch(() => null);
+      if (uri) {
+        referenceDataUris.push(uri);
+        referenceImages.push(character?.primaryImage || '');
+      }
     }
+    job.referenceImage = referenceImages.join(',');
+    await saveJob(job);
 
     await pool(job.scenes, 2, async (scene) => {
       if (job.cancelled) throw new Error('任务已取消');
@@ -840,7 +866,7 @@ async function runJob(job) {
         if (typeof progress === 'number') scene.progress = Math.max(scene.progress || 0, Math.min(80, 20 + Math.round(progress * 0.75)));
         if (step) job.step = `${step} · ${scene.title}`;
         void saveJob(job);
-      }, referenceDataUri);
+      }, referenceDataUris);
       if (job.cancelled) throw new Error('任务已取消');
       scene.videoPath = videoFile;
       scene.videoUrl = `/api/video/files/${job.id}/clip-${scene.id}.mp4`;
@@ -878,7 +904,16 @@ async function runJob(job) {
 async function createJob(body = {}) {
   await loadJobs();
   const title = clampText(body.title, 60) || 'AI 视频';
-  const character = body.characterId ? await characters.getCharacter(body.characterId) : null;
+  const requestedIds = Array.isArray(body.characterIds)
+    ? body.characterIds
+    : (body.characterId ? [body.characterId] : []);
+  const characterIds = Array.from(new Set(
+    requestedIds.map(id => String(id || '').trim()).filter(Boolean),
+  )).slice(0, 2);
+  const characterList = (await Promise.all(
+    characterIds.map(id => characters.getCharacter(id).catch(() => null)),
+  )).filter(Boolean);
+  const character = characterList[0] || null;
   const rawScenes = Array.isArray(body.scenes) ? body.scenes.slice(0, MAX_SCENES) : [];
   if (!rawScenes.length) throw new Error('没有可生成的分镜');
   const scenes = rawScenes.map((scene, index) => {
@@ -886,7 +921,7 @@ async function createJob(body = {}) {
     const rawPrompt = clampText(scene.visualPrompt, 900);
     if (!narration) throw new Error(`第 ${index + 1} 个镜头缺少口播`);
     if (!rawPrompt) throw new Error(`第 ${index + 1} 个镜头缺少画面描述`);
-    const visualPrompt = withCharacter(rawPrompt, character);
+    const visualPrompt = withCharacters(rawPrompt, characterList);
     const rawPitch = Number(scene.voicePitch);
     const voicePitch = Number.isFinite(rawPitch) ? Math.max(0.7, Math.min(1.3, rawPitch)) : 1;
     return {
@@ -911,11 +946,13 @@ async function createJob(body = {}) {
     id,
     title,
     characterId: character?.id || null,
-    characterName: character?.name || '',
+    characterIds: characterList.map(item => item.id),
+    characterName: characterList.map(item => item.name).join('、'),
     status: 'queued',
     step: '排队中',
     progress: 0,
     aiLabel: body.aiLabel !== false,
+    captions: body.captions !== false,
     scenes,
     finalUrl: null,
     error: null,
